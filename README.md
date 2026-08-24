@@ -3,8 +3,12 @@
 An animated pixel-art background layer for a landing page: a 16-bit sunset skid
 pan with a Falcon ute sliding across it, throwing water off the rear wheels.
 
+`index.html` is deliberately empty apart from the layer - page copy comes
+later. Anything dropped into `.page` paints above the background with no extra
+work, since the layer sits at `z-index: -1`.
+
 ```
-index.html                 demo landing page
+index.html                 bare page - the layer and an empty content slot
 src/pixel-background.js    the background layer (ES module, no dependencies)
 src/pixel-background.css   its four layers
 scripts/cutout_car.py      removes the studio grey behind the car sprite

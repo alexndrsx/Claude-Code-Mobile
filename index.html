@@ -18,103 +18,13 @@
     -webkit-font-smoothing: antialiased;
   }
 
-  .page { position: relative; min-height: 100%; display: flex; flex-direction: column; }
-  /* readability scrim: sits above the fixed background layer, below the copy */
-  .page::before {
-    content: ""; position: fixed; inset: 0; z-index: 0; pointer-events: none;
-    /* weighted to the bottom-left, where the copy sits - the sky and the
-       sun keep their colour */
-    background: radial-gradient(115% 78% at -6% 104%,
-      rgba(20,11,28,.72) 0%, rgba(20,11,28,.46) 30%,
-      rgba(20,11,28,.16) 52%, rgba(20,11,28,0) 70%);
-  }
-  .topbar, .hero { position: relative; z-index: 1; }
-
-  .topbar {
-    display: flex; align-items: center; justify-content: space-between;
-    gap: 1.5rem; padding: 1.5rem clamp(1.25rem, 5vw, 4rem);
-  }
-  .wordmark {
-    font-weight: 700; letter-spacing: .22em; text-transform: uppercase;
-    font-size: .8rem; text-shadow: 0 2px 0 rgba(0,0,0,.55);
-  }
-  .nav { display: flex; gap: 1.5rem; font-size: .82rem; letter-spacing: .1em; text-transform: uppercase; }
-  .nav a { color: #efe3d4; text-decoration: none; opacity: .82; text-shadow: 0 2px 0 rgba(0,0,0,.5); }
-  .nav a:hover { opacity: 1; }
-
-  .hero {
-    flex: 1; display: flex; align-items: flex-end;
-    padding: 0 clamp(1.25rem, 5vw, 4rem) clamp(3rem, 12vh, 8rem);
-  }
-  .hero__inner { max-width: 34rem; }
-  .eyebrow {
-    font-size: .74rem; letter-spacing: .3em; text-transform: uppercase;
-    color: #ffd39c; margin: 0 0 1rem;
-    text-shadow: 0 1px 0 rgba(20,8,30,.95), 0 2px 8px rgba(20,8,30,.95);
-  }
-  h1 {
-    margin: 0 0 1rem; font-size: clamp(2.4rem, 6.5vw, 4.25rem); line-height: 1.02;
-    letter-spacing: -.02em; text-shadow: 0 3px 0 rgba(0,0,0,.5), 0 0 28px rgba(20,8,30,.6);
-  }
-  .lede {
-    margin: 0 0 2rem; font-size: 1.05rem; color: #e9dccd; max-width: 30rem;
-    text-shadow: 0 1px 0 rgba(20,8,30,.9), 0 2px 10px rgba(20,8,30,.95);
-  }
-  .actions { display: flex; flex-wrap: wrap; gap: .75rem; }
-  .btn {
-    display: inline-block; padding: .8rem 1.5rem; border-radius: 2px;
-    font-size: .82rem; letter-spacing: .12em; text-transform: uppercase;
-    font-weight: 600; text-decoration: none; border: 2px solid transparent;
-  }
-  .btn--solid { background: #ff8c3a; color: #2a1206; }
-  .btn--solid:hover { background: #ffa557; }
-  .btn--ghost { border-color: rgba(246,239,230,.5); color: #f6efe6; backdrop-filter: blur(2px); }
-  .btn--ghost:hover { border-color: #f6efe6; }
-
-  @media (max-width: 720px) {
-    .topbar { padding: 1rem 1.25rem; }
-    .wordmark { font-size: .72rem; letter-spacing: .18em; white-space: nowrap; }
-    .nav { gap: 1rem; font-size: .7rem; }
-    .nav a:nth-child(n + 3) { display: none; }
-    .hero { padding-bottom: clamp(2rem, 6vh, 4rem); }
-    .lede { font-size: .95rem; }
-    .actions { gap: .6rem; }
-    .btn { padding: .7rem 1.1rem; font-size: .74rem; }
-  }
-
-  @media (max-width: 420px) {
-    .nav { display: none; }
-  }
+  /* Page content goes here, above the background layer. Anything in .page
+     paints over .pxbg (which sits at z-index: -1) with no extra work. */
+  .page { position: relative; min-height: 100%; }
 </style>
 </head>
 <body>
-  <div class="page">
-    <header class="topbar">
-      <span class="wordmark">Skid Pan Club</span>
-      <nav class="nav">
-        <a href="#">Sessions</a>
-        <a href="#">Cars</a>
-        <a href="#">Results</a>
-        <a href="#">Join</a>
-      </nav>
-    </header>
-
-    <main class="hero">
-      <div class="hero__inner">
-        <p class="eyebrow">Thursday nights &middot; wet pan</p>
-        <h1>Learn the limit<br>where it&rsquo;s cheap.</h1>
-        <p class="lede">
-          Low grip, low speed, no walls. Two hours of oversteer on a soaked
-          skid pan, with an instructor in the passenger seat and cones that
-          forgive everything.
-        </p>
-        <div class="actions">
-          <a class="btn btn--solid" href="#">Book a session</a>
-          <a class="btn btn--ghost" href="#">Watch a lap</a>
-        </div>
-      </div>
-    </main>
-  </div>
+  <div class="page"></div>
 
   <script type="module">
     import { mountPixelBackground } from './src/pixel-background.js';
