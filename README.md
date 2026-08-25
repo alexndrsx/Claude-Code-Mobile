@@ -1,7 +1,9 @@
 # Claude-Code-Mobile
 
 An animated pixel-art background layer for a landing page: a 16-bit sunset skid
-pan with a Falcon ute sliding across it, throwing water off the rear wheels.
+pan with a Falcon ute sliding a circle on it, throwing water off the rear
+wheels. The ute drives on a real ground plane - its position, size, shadow and
+spray all come from projecting metres through the artwork's own perspective.
 
 `index.html` is deliberately empty apart from the layer - page copy comes
 later. Anything dropped into `.page` paints above the background with no extra
@@ -64,12 +66,38 @@ root:
 | layer | what it does |
 | --- | --- |
 | `.pxbg__scene` | `background.png`, sized to cover, `image-rendering: pixelated` |
-| `.pxbg__ground` | canvas: contact shadow and wet reflection, *under* the car |
-| `.pxbg__car` | the ute sprite, bobbing via `translateY` |
-| `.pxbg__fx` | canvas: spray, shimmer, glints, wheel spin |
+| `.pxbg__fx` | canvas: shadow, reflection, shimmer, glints, the car, wheels, spray |
 
-The shadow and reflection sit on their own canvas because they have to darken
-the pan showing through the underbody without painting over the sprite.
+The car moved onto the canvas when it started driving: it changes size every
+frame, and `drawImage` with smoothing off is both faster and more precise than
+resizing an `<img>`. Draw order puts the shadow and reflection on the pan, the
+car over them, and the spray over the car.
+
+## Adding car angles
+
+`CONFIG.frames` is the list of available views of the car:
+
+```js
+frames: [
+  { src: '.../car-tail.png',  heading: 0   },   // driving away from camera
+  { src: '.../car-side.png',  heading: 90  },   // nose to the left of screen
+  { src: '.../car-nose.png',  heading: 180 },   // driving at the camera
+],
+```
+
+Three rules:
+
+- **Headings past 180 are free.** Each frame is mirrored automatically, so a
+  sheet only ever needs 0-180. Set `mirror: false` on a frame to opt out.
+- **Spacing does not have to be even.** The renderer picks whichever frame is
+  nearest the car's current heading, so measured angles from a generated sheet
+  work as well as exact ones.
+- **`metresTall`** (default 1.45) is what the sprite's full height represents
+  in the world; that is what sets its on-screen size at any depth.
+
+With a single view supplied the car snaps between it and its mirror twice a
+lap, which looks wrong on purpose - it is a placeholder until a full set of
+angles exists.
 
 ## Tuning
 
@@ -77,8 +105,9 @@ Everything lives in the `CONFIG` object at the top of `src/pixel-background.js`.
 Coordinates are fractions of the **artwork**, never of the viewport, so they
 stay glued to the scene at any window size:
 
-- `car.x` / `car.groundY` / `car.height` - where the ute sits and how big it is
-- `car.horizon`, `car.maxWidth`, `car.minGroundY` - the responsive fit (below)
+- `drive.*` - the circuit: radius and depth in metres, lap time, direction,
+  and `slip`, the angle the nose holds inside the direction of travel
+- `scene.horizon` / `camera.*` / `vehicle.*` - the ground plane (below)
 - `spray.*` - volume, arc, colours, how long splashes linger
 - `shimmer.*` - the streak's column, width, density and sway
 - `glints.*` - count, seed, blink period, duty cycle
@@ -92,11 +121,10 @@ All of it is drawn as hard-edged squares snapped to the artwork's own pixel
 grid (~6.5 source px per art pixel), with alpha quantised to a few steps. No
 blur, no glow, no `filter`.
 
-- **Water spray** - drops leave the rear contact patch up and back, arc under
-  gravity and settle into fading splash marks. Roughly half are tinted warm, as
-  though catching the sunset; the rest are pale like the pan. A drop that
-  climbs above the sill while it is still over the car is dropped, so the spray
-  reads as passing behind the bodywork.
+- **Water spray** - drops leave the rear axle thrown back along the car's own
+  direction of travel, worked out in metres and projected, so it stays right at
+  any heading. They arc under gravity and settle into fading splash marks.
+  Roughly half are tinted warm, as though catching the sunset.
 - **Sun shimmer** - short broken dashes wobbling down the sun's column, over
   the reflection already baked into the artwork.
 - **Puddle glints** - warm specks at fixed spots, hard on and off. The
@@ -104,22 +132,40 @@ blur, no glow, no `filter`.
   that would land on the car are skipped.
 - **Car bob** - one whole sprite-pixel up and down on a slow cycle, so the
   sprite's own pixel grid stays aligned.
-- **Wheel spin** - blocky dark spokes sweeping the rear wheel.
+- **Wheel spin** - a blocky dark flicker at each driven wheel's projected
+  contact point, so it tracks the car at any heading.
+- **Contact shadow** - the car's 5.16 x 1.86 m footprint projected as a quad
+  and rasterised onto the pixel grid, with a harder patch under each wheel.
+  Being ground-space, it stays correct as the car turns.
 
-### Perspective
+### The ground plane
 
-The car is sized off the artwork's own vanishing line rather than a guess. A
-0.75 m traffic cone in the scene is 49 px tall with its base at y 483 and 97 px
-tall with its base at y 575, which puts the horizon at y ~389 (`car.horizon`,
-0.4134 of the image). Anything standing on the pan scales with
-`groundY - horizon`, so `car.height 0.167` at `car.groundY 0.579` is exactly the
-size the cones imply for a 1.45 m car there.
+Everything about the car comes from one measurement. A 0.75 m traffic cone in
+the artwork is 49 px tall with its base at y 483 and 97 px tall with its base
+at y 575, which puts the ground plane's vanishing line at y ~389
+(`scene.horizon`, 0.4134 of the image).
 
-That relationship is what makes the responsive fit honest: when the viewport is
-too narrow for the sprite at full size, the car is moved *further up the pan* -
-smaller and further away - instead of being cropped or squashed. On a portrait
-phone the scene also slides toward `art.focusX` so the pan and the sun's
-reflection stay in frame.
+On a flat plane the horizon sits at the camera's eye height, and the car's
+roofline lands within 1.3 px of it - so the camera is at **roof height, 1.44 m**
+(`camera.height`). That gives a full projection: a point `d` metres away and
+`x` metres to the side lands at
+
+```
+ppm = focal / d                        // pixels per metre at that depth
+screenX = axis + ppm * x
+screenY = horizon + ppm * cameraHeight
+```
+
+which is all `project()` does. The lap is a circle in metres; the car's size,
+its shadow quad, its wheel contacts and the spray origin are all just that
+circle's geometry pushed through the same projection. Change `drive.radius`
+and everything follows.
+
+`fitLap()` keeps the circuit on screen. It prefers pushing the lap *further up
+the pan* - smaller on screen but still a real circuit, the same trick the
+perspective plays on the cones - and only tightens the circle once the pan runs
+out of room (`drive.fit`). On a portrait phone the scene also slides toward
+`art.focusX` so the pan and the sun's reflection stay in frame.
 
 ## Behaviour
 
@@ -134,5 +180,6 @@ reflection stay in frame.
 - **devicePixelRatio** - canvases render at up to 2x with smoothing off and
   coordinates snapped to whole CSS pixels, so blocks stay square on retina.
 
-`layer.debug = true` overlays the contact rows and the rear-wheel anchor, which
-is the quickest way to check the car's footing after moving it.
+`layer.debug = true` overlays the projected lap, the car's footprint quad, its
+rear axle and a heading readout - the quickest way to check the circuit after
+changing `drive`.

@@ -1,14 +1,15 @@
 /**
- * Animated pixel-art background: sunset skid pan, a Falcon ute mid-pan, and a
- * canvas of chunky square-pixel effects over the top.
+ * Animated pixel-art background: a sunset skid pan with a Falcon ute sliding
+ * a circle on it, over a canvas of chunky square-pixel effects.
  *
  *   import { mountPixelBackground } from './src/pixel-background.js';
  *   mountPixelBackground();            // appends to <body>
  *   mountPixelBackground(el, {...});   // or into your own element, with overrides
  *
- * Everything worth tweaking lives in CONFIG. Positions are fractions of the
- * background artwork, not of the viewport, so they stay glued to the scene at
- * any window size or aspect ratio.
+ * The ute drives on a real ground plane rather than sitting at a fixed spot:
+ * its position, size, shadow and spray all come from projecting metres onto
+ * the artwork's own perspective, which was measured off the traffic cones.
+ * Everything worth tweaking lives in CONFIG.
  */
 
 /* ------------------------------------------------------------------ config */
@@ -17,9 +18,7 @@ export const CONFIG = {
   art: {
     /* resolved against this module, so the layer works from any page URL */
     scene: new URL('../assets/background.png', import.meta.url).href,
-    car: new URL('../assets/car-sprite.png', import.meta.url).href,
     sceneSize: { w: 1672, h: 941 }, // natural size of background.png
-    carSize: { w: 1355, h: 442 },   // natural size of car-sprite.png
     /* One "art pixel" of the background is ~6.5 source px. Effects are drawn
        on this grid so their blocks match the artwork's chunk size. */
     block: 6.5,
@@ -28,60 +27,66 @@ export const CONFIG = {
     focusX: 0.27,
   },
 
-  /* Where the ute sits. x/groundY/height are fractions of the scene artwork;
-     the wheel anchors are fractions of the car sprite (printed by
-     scripts/cutout_car.py). height 0.167 matches the scene's perspective at
-     groundY 0.579 - the same size the cones imply for a 1.45 m car there. */
-  car: {
-    x: 0.335,
-    groundY: 0.579,
-    height: 0.167,
-    /* Row where the pan's vanishing line sits, as a fraction of the artwork.
-       Measured off the traffic cones: one 0.75 m cone is 49 px tall with its
-       base at y 483 and 97 px tall with its base at y 575. Anything standing
-       on the pan scales with (groundY - horizon), so when the car has to move
-       to fit a narrow viewport it stays the right size for its new depth. */
-    horizon: 0.4134,
-    /* Cap the sprite at this share of the viewport width. On a phone the car
-       is pushed further up the pan (smaller, further away) rather than
-       cropped - which keeps the perspective honest. */
-    maxWidth: 0.62,
-    minGroundY: 0.487,       // don't push it back past this row
-    edgeMargin: 0.03,        // keep this much viewport between car and edge
-    rearWheel: { x: 0.814, y: 0.959, w: 0.11, h: 0.20 },
-    /* the sprite's own ground line is tilted: the far (rear) wheel touches
-       down this much higher than the near (front) one, as a fraction of
-       sprite height. Keeps the contact shadow from floating at the back. */
-    groundTilt: 0.041,
+  /* One entry per available view of the car, `heading` in degrees:
+       0 = tail-on (driving directly away from camera)
+      90 = side-on, nose to the left of screen
+     180 = nose-on (driving straight at the camera)
+     Headings past 180 are generated automatically by mirroring, so a sheet
+     only ever needs 0..180. Spacing does not have to be even - the renderer
+     picks the nearest available heading, so measured angles are fine.
+     `metresTall` is what the sprite's full height represents in the world. */
+  frames: [
+    { src: new URL('../assets/car-sprite.png', import.meta.url).href, heading: 52 },
+  ],
+  frameDefaults: { metresTall: 1.45, mirror: true },
+
+  /* Measured off the artwork: a 0.75 m cone is 49 px tall based at y 483 and
+     97 px tall based at y 575, which puts the ground plane's vanishing line
+     here. Everything else in the projection follows from it. */
+  scene: { horizon: 0.4134 },
+
+  /* Falcon BA ute, metres. */
+  vehicle: { length: 5.16, width: 1.86, height: 1.45, wheelbase: 3.1 },
+
+  /* Camera on the ground plane. height falls out of the calibration: the car's
+     roofline lands on the horizon, and on a flat plane the horizon sits at eye
+     height - so the camera is at roof height, 1.44 m. focal is in units of the
+     scene's drawn height. */
+  camera: { height: 1.438, focal: 1.3821, centreX: 0.5 },
+
+  /* The circle the ute is sliding, in metres on that ground plane.
+     x is lateral (0 = straight ahead of the camera), d is depth. */
+  drive: {
+    enabled: true,
+    centre: { x: -0.5, d: 16 },
+    radius: 5,
+    periodMs: 13000,
+    direction: -1,     // -1 sweeps left-to-right across the near side
+    slip: 24,          // degrees the nose points inside the direction of travel
+    phase: 0.62,       // where in the lap it starts (and freezes, if disabled)
+    /* The circle is fixed in world metres, so on a narrow viewport it would
+       swing off both edges. Shrink it until the lap fits this share of the
+       viewport, then slide it sideways to sit centred in what's visible. */
+    fit: { span: 1.0, maxDepth: 26, minRadius: 2.5 },
   },
 
   /* Contact shadow + wet-pan reflection. Without these the ute hovers. */
-  shadow: {
-    alpha: 0.82,
-    height: 0.078,           // slab thickness, as a fraction of car height
-    rise: 0.13,              // how far it reaches up under the body
-    under: 0.95,             // darkness of the pan seen through the underbody
-    spread: 1.18,
-    minUnits: 1.5,
-    floor: 0.55,             // darkness between the two contact patches
-  },
+  shadow: { alpha: 0.5, wheelAlpha: 0.8, grow: 1.12, drop: 0.1 },
   reflection: { alpha: 0.8, squash: 0.55, bands: 7, wobble: 0.7, speed: 0.55 },
 
   /* Idle bob: whole sprite-pixels, so the car's own pixel grid stays aligned. */
   bob: { pixels: 1, periodMs: 2400 },
 
-  /* Water off the rear tyre. Speeds are art-pixels per frame at 30fps. */
+  /* Water off the rear axle, thrown back along the car's own travel direction. */
   spray: {
     perFrame: 8,
-    speed: [0.5, 2.7],      // art-pixels per frame, biased low by `bias`
+    speed: [0.5, 2.7],       // art-pixels per frame, biased low by `bias`
     bias: 0.72,              // <1 throws more drops far, >1 keeps them near the tyre
-    angle: [-74, -22],       // degrees off the +x axis: up and back behind the car
+    lift: [0.35, 1.5],       // upward kick, art-pixels per frame
     gravity: 0.2,
     drag: 0.99,
-    originX: 0.3,            // spawn this far behind the contact patch (of wheel width)
-    spreadX: 0.5,
-    spreadY: 0.4,
-    sink: 0.1,               // ground drops off this fast as spray travels back
+    spread: 0.55,            // lateral scatter, as a share of track width
+    back: 0.35,              // spawn this far behind the axle, in car lengths
     warmShare: 0.5,          // fraction tinted like they caught the sunset
     bigShare: 0.16,          // fraction drawn 2 art-pixels wide
     settleFrames: [8, 22],
@@ -96,7 +101,7 @@ export const CONFIG = {
     bottom: 0.742,
     halfWidth: 0.013,
     alpha: 0.3,
-    density: 0.5,           // share of rows carrying a dash at any moment
+    density: 0.5,            // share of rows carrying a dash at any moment
     dash: [1, 3],            // dash length, in art-pixels
     speed: 1.15,
     wobble: 1.6,             // art-pixels of horizontal sway
@@ -117,8 +122,8 @@ export const CONFIG = {
     colours: ['#ffca7a', '#ffe6b3', '#ff9d4d'],
   },
 
-  /* Blocky dark spokes cycling over the rear wheel. */
-  wheel: { alpha: 0.34, spokes: 3, rpm: 6.5, colour: '#100b16' },
+  /* Blocky dark flicker over the driven wheels. */
+  wheel: { alpha: 0.36, colour: '#100b16', rate: 14 },
 
   fps: 30,
 };
@@ -127,6 +132,7 @@ export const CONFIG = {
 
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const lerp = (a, b, t) => a + (b - a) * t;
+const RAD = Math.PI / 180;
 
 /** Deterministic PRNG so the glints land in the same spots every load. */
 function mulberry32(seed) {
@@ -150,6 +156,11 @@ function hash2(a, b) {
   let h = Math.imul(a | 0, 0x27d4eb2d) ^ Math.imul(b | 0, 0x165667b1);
   h = Math.imul(h ^ (h >>> 15), 0x85ebca6b);
   return ((h ^ (h >>> 13)) >>> 0) / 4294967296;
+}
+
+/** Shortest signed distance between two headings, in degrees. */
+function angleDelta(a, b) {
+  return ((((a - b) % 360) + 540) % 360) - 180;
 }
 
 function loadImage(src) {
@@ -184,38 +195,31 @@ class PixelBackground {
     this.scene.className = 'pxbg__scene';
     this.scene.alt = '';
 
-    /* shadow + reflection live *under* the car so they can darken the pan
-       showing through the underbody without painting over the sprite */
-    this.ground = document.createElement('canvas');
-    this.ground.className = 'pxbg__ground';
-    this.gctx = this.ground.getContext('2d');
-
-    this.carEl = document.createElement('img');
-    this.carEl.className = 'pxbg__car';
-    this.carEl.alt = '';
-
+    /* One canvas for everything that moves. Draw order puts the shadow and
+       reflection on the pan, the car over them, the spray over the car. */
     this.canvas = document.createElement('canvas');
     this.canvas.className = 'pxbg__fx';
     this.ctx = this.canvas.getContext('2d');
 
-    this.root.append(this.scene, this.ground, this.carEl, this.canvas);
+    this.root.append(this.scene, this.canvas);
     host.appendChild(this.root);
   }
 
   /** Load the art, lay out the layers, start the loop. */
   async start() {
-    const { art } = this.cfg;
+    const { art, frames, frameDefaults } = this.cfg;
     try {
-      [this.sceneImg, this.carImg] = await Promise.all([
+      const [sceneImg, ...carImgs] = await Promise.all([
         loadImage(art.scene),
-        loadImage(art.car),
+        ...frames.map((f) => loadImage(f.src)),
       ]);
+      this.sceneImg = sceneImg;
+      this.frames = this.buildFrames(frames, carImgs, frameDefaults);
     } catch (err) {
       console.warn(err);
       return this;
     }
     this.scene.src = this.sceneImg.src;
-    this.carEl.src = this.carImg.src;
 
     this.onResize = this.debounce(() => this.layout(), 120);
     this.onVisibility = () => (document.hidden ? this.pause() : this.resume());
@@ -233,6 +237,22 @@ class PixelBackground {
     this.root.classList.add('is-ready');
     this.resume();
     return this;
+  }
+
+  /** Expand the supplied views into a full 360 set by mirroring. */
+  buildFrames(specs, imgs, defaults) {
+    const out = [];
+    specs.forEach((spec, i) => {
+      const f = { ...defaults, ...spec, img: imgs[i], flip: false };
+      f.heading = ((f.heading % 360) + 360) % 360;
+      out.push(f);
+      /* the far half of the circle is the near half seen in a mirror */
+      const mirrored = (360 - f.heading) % 360;
+      if (f.mirror && mirrored !== f.heading) {
+        out.push({ ...f, heading: mirrored, flip: true });
+      }
+    });
+    return out.sort((a, b) => a.heading - b.heading);
   }
 
   destroy() {
@@ -259,7 +279,7 @@ class PixelBackground {
 
   /** Reproduce `object-fit: cover` by hand, so the canvas maps 1:1 to the art. */
   layout() {
-    const { art, car } = this.cfg;
+    const { art } = this.cfg;
     const vw = this.root.clientWidth || window.innerWidth;
     const vh = this.root.clientHeight || window.innerHeight;
     const s = Math.max(vw / art.sceneSize.w, vh / art.sceneSize.h);
@@ -279,6 +299,10 @@ class PixelBackground {
     g.oy = Math.round((vh - g.dh) / 2);
     /* one art pixel on screen - the grid every effect snaps to */
     g.unit = Math.max(2, Math.round(art.block * s));
+    /* the projection, in screen pixels */
+    g.horizon = g.oy + this.cfg.scene.horizon * g.dh;
+    g.focal = this.cfg.camera.focal * g.dh;
+    g.axis = g.ox + this.cfg.camera.centreX * g.dw;
 
     Object.assign(this.scene.style, {
       left: `${g.ox}px`,
@@ -287,76 +311,73 @@ class PixelBackground {
       height: `${g.dh}px`,
     });
 
-    /* --- the ute, sized off the scene's perspective.
-       height and groundY move together along the vanishing line, so a car
-       that has to shrink to fit also moves further up the pan. */
-    const aspect = art.carSize.w / art.carSize.h;
-    let heightFrac = car.height;
-    const widest = (car.maxWidth * vw) / (aspect * g.dh);
-    if (heightFrac > widest) {
-      heightFrac = Math.max(
-        widest,
-        (car.minGroundY - car.horizon) * (car.height / (car.groundY - car.horizon))
-      );
-    }
-    const groundFrac =
-      car.horizon +
-      (heightFrac * (car.groundY - car.horizon)) / car.height;
-
-    const carH = Math.round(heightFrac * g.dh);
-    const carW = Math.round(aspect * carH);
-    const groundY = Math.round(g.oy + groundFrac * g.dh);
-
-    /* keep it on screen even when the crop would have pushed it off */
-    const margin = Math.round(car.edgeMargin * vw);
-    let carX = Math.round(g.ox + car.x * g.dw);
-    if (carW + margin * 2 <= vw) {
-      carX = Math.round(clamp(carX, margin, vw - carW - margin));
-    } else {
-      carX = Math.round((vw - carW) / 2);
-    }
-
-    this.car = {
-      x: carX,
-      w: carW,
-      h: carH,
-      groundY,
-      top: groundY - carH,
-      /* the sprite's own pixel size on screen; the bob moves whole ones */
-      pixel: Math.max(1, Math.round((art.block * carH) / art.carSize.h)),
-      tilt: Math.round(car.groundTilt * carH),
-    };
-    this.car.rear = {
-      x: carX + car.rearWheel.x * carW,
-      y: this.car.top + car.rearWheel.y * carH,
-      w: car.rearWheel.w * carW,
-      h: car.rearWheel.h * carH,
-    };
-    /* spray that climbs above the sill passes behind the bodywork */
-    this.car.sill = this.car.top + carH * 0.78;
-
-    Object.assign(this.carEl.style, {
-      left: `${carX}px`,
-      top: `${this.car.top}px`,
-      width: `${carW}px`,
-      height: `${carH}px`,
-    });
-
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    for (const c of [this.canvas, this.ground]) {
-      c.width = Math.round(vw * dpr);
-      c.height = Math.round(vh * dpr);
-      const cx = c.getContext('2d');
-      cx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      cx.imageSmoothingEnabled = false;
-    }
+    this.canvas.width = Math.round(vw * dpr);
+    this.canvas.height = Math.round(vh * dpr);
+    this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    this.ctx.imageSmoothingEnabled = false;
 
-    this.buildGround();
+    this.fitLap();
+    this.buildReflections();
     this.buildGlints();
     this.particles.length = 0;
   }
 
-  /** Snap a screen coordinate to the artwork's pixel grid. */
+  /** How wide the lap reads on screen, for a given circuit. */
+  lapSpan(radius, depth, centreX) {
+    const g = this.geo;
+    const half = this.cfg.vehicle.length * 0.5;
+    let min = Infinity;
+    let max = -Infinity;
+    for (let i = 0; i < 48; i++) {
+      const t = (i / 48) * Math.PI * 2;
+      const ppm = g.focal / Math.max(depth + radius * Math.sin(t), 1);
+      const x = g.axis + ppm * (centreX + radius * Math.cos(t));
+      min = Math.min(min, x - half * ppm);
+      max = Math.max(max, x + half * ppm);
+    }
+    return { min, max, width: max - min };
+  }
+
+  /** Fit the whole circuit on screen, then centre it in what's visible. */
+  fitLap() {
+    const g = this.geo;
+    const dr = this.cfg.drive;
+    const budget = dr.fit.span * g.vw;
+    const tooWide = (r, d) => this.lapSpan(r, d, dr.centre.x).width > budget;
+
+    /* Prefer moving the lap further up the pan: it shrinks on screen but stays
+       a real circuit, the same trick the perspective plays on the cones. Only
+       tighten the circle itself once the pan runs out of room. */
+    let depth = dr.centre.d;
+    let radius = dr.radius;
+    while (depth < dr.fit.maxDepth && tooWide(radius, depth)) depth *= 1.06;
+    while (radius > dr.fit.minRadius && tooWide(radius, depth)) radius *= 0.94;
+
+    /* a world shift moves the near and far sides by different amounts, so
+       settle the centring iteratively */
+    let centreX = dr.centre.x;
+    for (let i = 0; i < 12; i++) {
+      const span = this.lapSpan(radius, depth, centreX);
+      const drift = (span.min + span.max) / 2 - g.vw / 2;
+      if (Math.abs(drift) < 1) break;
+      centreX -= drift / (g.focal / depth);
+    }
+    this.lap = { radius, depth, centreX };
+  }
+
+  /** Ground plane (metres) -> screen (pixels). */
+  project(xg, d) {
+    const g = this.geo;
+    const depth = Math.max(d, 0.5); // never cross the camera plane
+    const ppm = g.focal / depth;
+    return {
+      x: g.axis + ppm * xg,
+      y: g.horizon + ppm * this.cfg.camera.height,
+      ppm,
+    };
+  }
+
   snapX(x) {
     const { ox, unit } = this.geo;
     return ox + Math.round((x - ox) / unit) * unit;
@@ -367,119 +388,113 @@ class PixelBackground {
     return oy + Math.round((y - oy) / unit) * unit;
   }
 
+  /* ------------------------------------------------------ the car's state */
+
+  /** Where the ute is, which way it points, and which sprite that needs. */
+  carAt(time) {
+    const { drive, vehicle } = this.cfg;
+    const lap = drive.enabled
+      ? (time * 1000) / drive.periodMs + drive.phase
+      : drive.phase;
+    const t = lap * Math.PI * 2 * drive.direction;
+
+    const xg = this.lap.centreX + this.lap.radius * Math.cos(t);
+    const d = this.lap.depth + this.lap.radius * Math.sin(t);
+
+    /* direction of travel is the tangent; the nose points inside it by `slip` */
+    const tvx = -Math.sin(t) * drive.direction;
+    const tvd = Math.cos(t) * drive.direction;
+    const travel = Math.atan2(-tvx, tvd) / RAD;
+    const heading = ((travel + drive.slip * drive.direction) % 360 + 360) % 360;
+
+    /* nearest available view - spacing between frames need not be even */
+    let frame = this.frames[0];
+    let best = Infinity;
+    for (const f of this.frames) {
+      const dist = Math.abs(angleDelta(f.heading, heading));
+      if (dist < best) {
+        best = dist;
+        frame = f;
+      }
+    }
+
+    const centre = this.project(xg, d);
+    const nose = Math.cos(heading * RAD);      // component along +d
+    const side = -Math.sin(heading * RAD);     // component along +x
+
+    /* footprint corners, so the shadow and the sprite's footing agree */
+    const hl = vehicle.length / 2;
+    const hw = vehicle.width / 2;
+    const corners = [
+      [hl, hw], [hl, -hw], [-hl, -hw], [-hl, hw],
+    ].map(([along, across]) => {
+      const px = xg + side * along + nose * across;
+      const pd = d + nose * along - side * across;
+      return this.project(px, pd);
+    });
+
+    const h = Math.round(frame.metresTall * centre.ppm);
+    const w = Math.round((frame.img.naturalWidth / frame.img.naturalHeight) * h);
+    /* stand the sprite on the nearest corner of its own footprint */
+    const groundY = Math.round(Math.max(...corners.map((c) => c.y)));
+
+    /* rear axle, for the spray */
+    const axle = this.project(
+      xg - side * (vehicle.wheelbase / 2),
+      d - nose * (vehicle.wheelbase / 2)
+    );
+
+    return {
+      xg, d, heading, travel, frame, corners, axle,
+      ppm: centre.ppm,
+      x: Math.round(centre.x - w / 2),
+      w, h, groundY,
+      top: groundY - h,
+    };
+  }
+
   /* --------------------------------------------- pre-rendered ground work */
 
-  /** Bake the contact shadow and the wet reflection once per layout. */
-  buildGround() {
-    const { shadow, reflection } = this.cfg;
-    const car = this.car;
-    const unit = this.geo.unit;
+  /** Bake each sprite's wet reflection once; it gets scaled at draw time. */
+  buildReflections() {
+    const refl = this.cfg.reflection;
+    for (const f of this.frames) {
+      const sw = f.img.naturalWidth;
+      const sh = Math.max(1, Math.round(f.img.naturalHeight * refl.squash));
+      const rc = document.createElement('canvas');
+      rc.width = sw;
+      rc.height = sh;
+      const rx = rc.getContext('2d');
+      rx.imageSmoothingEnabled = false;
+      rx.save();
+      rx.translate(f.flip ? sw : 0, sh);
+      rx.scale(f.flip ? -1 : 1, -1);
+      rx.drawImage(f.img, 0, 0, sw, sh);
+      rx.restore();
 
-    /* --- contact shadow. The sprite is a 3/4 view, so its ground line is
-       tilted: the far (rear) wheel touches down `tilt` px higher than the
-       near (front) one. Row 0 of this canvas is the rear contact row and
-       each column drops toward the front, so the slab lands on both tyres.
-       Shape follows the artwork's own shadows: a hard dark bar, not a blur. */
-    const shW = Math.round(car.w * shadow.spread);
-    const core = Math.max(
-      Math.round(unit * shadow.minUnits),
-      Math.round(shadow.height * car.h)
-    );
-    /* reach up under the floorpan: the gap between bumper and front wheel
-       would otherwise show bright pan straight through the car */
-    const pad = Math.max(Math.round(unit * 0.5), Math.round(shadow.rise * car.h));
-    const sc = document.createElement('canvas');
-    sc.width = shW;
-    sc.height = core + car.tilt + pad;
-    const sx = sc.getContext('2d');
-    const shImg = sx.createImageData(sc.width, sc.height);
-    const sd = shImg.data;
-    const inset = (shW - car.w) / 2;
-    for (let px = 0; px < shW; px++) {
-      const u = px / shW;
-      const uCar = (px - inset) / car.w;          // 0 = nose, 1 = tail
-      /* fade out sideways instead of stopping at a hard vertical edge */
-      const skirt = clamp(Math.min(u, 1 - u) / 0.1, 0, 1);
-      if (skirt <= 0) continue;
-      /* darkest right under each contact patch */
-      const dist = Math.min(Math.abs(uCar - 0.3), Math.abs(uCar - 0.814));
-      const strength = clamp(1 - dist * 3.2, shadow.floor, 1) * (0.4 + 0.6 * skirt);
-      const top = Math.round(car.tilt * clamp((0.86 - uCar) / 0.62, 0, 1));
-      /* the underbody is only in shadow between the wheels */
-      const under = clamp(Math.min(uCar - 0.04, 0.94 - uCar) / 0.1, 0, 1);
-      for (let py = 0; py < core + pad; py++) {
-        const t = clamp((py - pad) / core, 0, 1);
-        let profile;
-        if (py < pad) {
-          /* under the floorpan: ramp up toward the contact line */
-          profile = shadow.under * under * (0.35 + 0.65 * (py / pad));
-        } else {
-          /* on the pan: one near-solid row, then a quick step down */
-          profile = t < 0.35 ? 1 : t < 0.7 ? 0.72 : 0.36;
+      const img = rx.getImageData(0, 0, sw, sh);
+      const d = img.data;
+      const bandH = Math.max(1, Math.round(sh / refl.bands));
+      for (let y = 0; y < sh; y++) {
+        const t = y / sh;
+        /* every few bands the water breaks the image up */
+        const band = Math.floor(y / bandH) % 3 === 2 ? 0.48 : 1;
+        const rowA = refl.alpha * Math.pow(1 - t, 1.1) * band;
+        for (let x = 0; x < sw; x++) {
+          const i = (y * sw + x) * 4;
+          if (d[i + 3] < 128) {
+            d[i + 3] = 0;
+            continue;
+          }
+          d[i] = (d[i] * 0.5 + 8) | 0;
+          d[i + 1] = (d[i + 1] * 0.42 + 4) | 0;
+          d[i + 2] = (d[i + 2] * 0.5 + 10) | 0;
+          d[i + 3] = Math.round(255 * stepAlpha(rowA));
         }
-        const a = shadow.alpha * strength * profile;
-        if (a <= 0.02) continue;
-        const i = ((py + top) * shW + px) * 4;
-        sd[i] = 22;
-        sd[i + 1] = 13;
-        sd[i + 2] = 28;
-        sd[i + 3] = Math.round(255 * a);
       }
+      rx.putImageData(img, 0, 0);
+      f.reflection = rc;
     }
-    sx.putImageData(shImg, 0, 0);
-    this.shadowCanvas = sc;
-    this.shadowPad = pad;
-
-    /* --- reflection: the sprite flipped, squashed, darkened, banded.
-       Sheared column by column onto the same tilted ground line as the
-       shadow, otherwise the far wheel's reflection floats free of the tyre. */
-    const rh = Math.max(unit, Math.round(car.h * reflection.squash));
-    const rc = document.createElement('canvas');
-    rc.width = car.w;
-    rc.height = rh + car.tilt;
-    const rx = rc.getContext('2d');
-    rx.imageSmoothingEnabled = false;
-    rx.save();
-    rx.translate(0, rc.height);
-    rx.scale(1, -1);
-    const strip = Math.max(2, Math.round(unit * 0.5));
-    const srcPerPx = this.cfg.art.carSize.w / car.w;
-    for (let x = 0; x < car.w; x += strip) {
-      const w = Math.min(strip, car.w - x);
-      const uCar = (x + w / 2) / car.w;
-      const drop = car.tilt * clamp((0.86 - uCar) / 0.62, 0, 1);
-      rx.drawImage(
-        this.carImg,
-        x * srcPerPx, 0, w * srcPerPx, this.cfg.art.carSize.h,
-        x, car.tilt - drop, w, rh
-      );
-    }
-    rx.restore();
-
-    const img = rx.getImageData(0, 0, rc.width, rc.height);
-    const d = img.data;
-    const bandH = Math.max(unit, Math.round(rh / reflection.bands));
-    for (let y = 0; y < rc.height; y++) {
-      const t = y / rc.height;
-      const fade = Math.pow(1 - t, 1.1);
-      /* every few bands the water breaks the image up */
-      const band = Math.floor(y / bandH) % 3 === 2 ? 0.48 : 1;
-      const rowA = reflection.alpha * fade * band;
-      for (let x = 0; x < rc.width; x++) {
-        const i = (y * rc.width + x) * 4;
-        if (d[i + 3] < 128) {
-          d[i + 3] = 0;
-          continue;
-        }
-        d[i] = (d[i] * 0.5 + 8) | 0;
-        d[i + 1] = (d[i + 1] * 0.42 + 4) | 0;
-        d[i + 2] = (d[i + 2] * 0.5 + 10) | 0;
-        d[i + 3] = Math.round(255 * stepAlpha(rowA));
-      }
-    }
-    rx.putImageData(img, 0, 0);
-    this.reflCanvas = rc;
-    this.reflBandH = bandH;
   }
 
   /** Fixed twinkle spots, seeded so they never move between loads. */
@@ -508,7 +523,7 @@ class PixelBackground {
       this.particles.length = 0;
       this.rng = mulberry32(this.cfg.glints.seed);
       this.warmUp(90);
-      this.draw(0);
+      this.draw(this.clock);
       return;
     }
     this.running = true;
@@ -530,7 +545,7 @@ class PixelBackground {
     this.lastTs = ts;
     this.frame++;
     this.clock += step / 1000;
-    this.update();
+    this.update(this.clock);
     this.draw(this.clock);
   };
 
@@ -539,34 +554,44 @@ class PixelBackground {
     for (let i = 0; i < frames; i++) {
       this.frame++;
       this.clock += 1 / this.cfg.fps;
-      this.update();
+      this.update(this.clock);
     }
   }
 
   /* ------------------------------------------------------------ simulate */
 
-  update() {
+  update(time) {
     const cfg = this.cfg.spray;
     const unit = this.geo.unit;
     const rng = this.rng;
-    const rear = this.car.rear;
-    const originX = rear.x + rear.w * cfg.originX;
-    const originY = rear.y;
+    const car = this.carAt(time);
+    const v = this.cfg.vehicle;
+
+    /* Throw the water back along the car's own travel direction, worked out
+       in metres and then projected, so it stays right at any heading. */
+    const nose = Math.cos(car.travel * RAD);
+    const side = -Math.sin(car.travel * RAD);
+    const behind = this.project(
+      car.xg - side * v.length * cfg.back,
+      car.d - nose * v.length * cfg.back
+    );
+    const back = Math.atan2(behind.y - car.axle.y, behind.x - car.axle.x);
+    const across = back + Math.PI / 2;
+    const track = v.width * car.ppm;
 
     let due = cfg.perFrame;
     while (due > 0) {
       if (due < 1 && rng() > due) break;
       due -= 1;
-      /* aim each drop up and back; a low bias keeps most near the tyre
-         while still throwing a readable tail of fast ones */
       const speed = lerp(cfg.speed[0], cfg.speed[1], Math.pow(rng(), cfg.bias)) * unit;
-      const ang = (range(cfg.angle, rng) * Math.PI) / 180;
+      const scatter = (rng() - 0.5) * track * cfg.spread;
       const warm = rng() < cfg.warmShare;
       this.particles.push({
-        x: originX + (rng() - 0.5) * rear.w * cfg.spreadX,
-        y: originY - rng() * unit * cfg.spreadY,
-        vx: Math.cos(ang) * speed,
-        vy: Math.sin(ang) * speed,
+        x: car.axle.x + Math.cos(across) * scatter,
+        y: car.axle.y + Math.sin(across) * scatter * 0.35,
+        vx: Math.cos(back) * speed,
+        vy: Math.sin(back) * speed - range(cfg.lift, rng) * unit,
+        ground: car.axle.y + Math.sin(across) * scatter * 0.35,
         colour: pick(warm ? cfg.warm : cfg.cool, rng),
         big: rng() < cfg.bigShare,
         state: 'air',
@@ -582,12 +607,9 @@ class PixelBackground {
         p.y += p.vy;
         p.vx *= cfg.drag;
         p.vy = p.vy * cfg.drag + g;
-        /* the further back a drop flies the more it drifts toward the
-           camera, so its landing row sits a little lower */
-        const floor = originY + Math.max(0, p.x - originX) * cfg.sink;
-        if (p.vy > 0 && p.y >= floor) {
+        if (p.vy > 0 && p.y >= p.ground) {
           p.state = 'settled';
-          p.y = floor;
+          p.y = p.ground;
         }
       } else {
         p.settle++;
@@ -602,79 +624,159 @@ class PixelBackground {
 
   draw(time) {
     const g = this.geo;
-    this.ctx.clearRect(0, 0, g.vw, g.vh);
-    this.gctx.clearRect(0, 0, g.vw, g.vh);
-
-    const bobPx = this.reduced.matches ? 0 : this.bobOffset(time);
-    this.carEl.style.transform = `translateY(${bobPx}px)`;
-
-    this.drawGround(time, bobPx);
-    if (this.debug) this.drawDebug(bobPx);
-    this.drawShimmer(time);
-    this.drawGlints(time);
-    this.drawWheel(time, bobPx);
-    this.drawSpray(bobPx);
-  }
-
-  /** Geometry overlay - set layer.debug = true to check the car's footing. */
-  drawDebug(bob) {
     const ctx = this.ctx;
-    const c = this.car;
-    const g = this.geo;
-    const line = (y, col) => {
-      ctx.fillStyle = col;
-      ctx.fillRect(c.x - 60, Math.round(y), c.w + 120, 1);
-    };
-    line(c.groundY + bob, '#ff00ff');           // near (front) contact row
-    line(c.groundY - c.tilt + bob, '#00ffff');  // far (rear) contact row
-    line(c.top + bob, '#ffff00');               // sprite top
-    ctx.fillStyle = '#00ff44';
-    ctx.fillRect(c.rear.x - 3, c.rear.y - 3 + bob, 7, 7);
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '11px monospace';
-    ctx.fillText(
-      `unit ${g.unit} car ${c.w}x${c.h} ground ${c.groundY} tilt ${c.tilt} pixel ${c.pixel}`,
-      c.x, c.top - 8
-    );
+    ctx.clearRect(0, 0, g.vw, g.vh);
+
+    const car = this.carAt(time);
+    const bob = this.reduced.matches ? 0 : this.bobOffset(time, car);
+
+    this.drawShadow(car, bob);
+    this.drawReflection(car, bob, time);
+    this.drawShimmer(time);
+    this.drawGlints(time, car);
+    this.drawCar(car, bob);
+    this.drawWheels(car, bob, time);
+    this.drawSpray(bob);
+    if (this.debug) this.drawDebug(car, bob);
   }
 
-  bobOffset(time) {
+  bobOffset(time, car) {
     const { pixels, periodMs } = this.cfg.bob;
-    const phase = (time * 1000) / periodMs;
-    const wave = Math.sin(phase * Math.PI * 2);
-    return Math.round(wave * pixels) * this.car.pixel;
+    const wave = Math.sin(((time * 1000) / periodMs) * Math.PI * 2);
+    /* one whole sprite-pixel, so the car's own grid stays aligned */
+    const spritePx = Math.max(1, Math.round((this.cfg.art.block * car.h) / car.frame.img.naturalHeight));
+    return Math.round(wave * pixels) * spritePx;
   }
 
-  /** Shadow + reflection, on the layer beneath the car sprite. */
-  drawGround(time, bob) {
-    const ctx = this.gctx;
-    const car = this.car;
+  /** The footprint quad, rasterised onto the pixel grid - hard edges, no blur. */
+  drawShadow(car, bob) {
+    const cfg = this.cfg.shadow;
+    const ctx = this.ctx;
+    const unit = this.geo.unit;
+    const pts = car.corners.map((c) => ({ x: c.x, y: c.y + bob }));
+
+    /* grow it a little and drop it slightly: wet pan spreads the shade */
+    const cx = pts.reduce((s, p) => s + p.x, 0) / 4;
+    const cy = pts.reduce((s, p) => s + p.y, 0) / 4;
+    const quad = pts.map((p) => ({
+      x: cx + (p.x - cx) * cfg.grow,
+      y: cy + (p.y - cy) * cfg.grow + car.h * cfg.drop,
+    }));
+
+    const inside = (x, y) => {
+      let sign = 0;
+      for (let i = 0; i < 4; i++) {
+        const a = quad[i];
+        const b = quad[(i + 1) % 4];
+        const cross = (b.x - a.x) * (y - a.y) - (b.y - a.y) * (x - a.x);
+        if (cross === 0) continue;
+        const s = cross > 0 ? 1 : -1;
+        if (sign === 0) sign = s;
+        else if (s !== sign) return false;
+      }
+      return true;
+    };
+
+    const x0 = this.snapX(Math.min(...quad.map((p) => p.x)) - unit);
+    const x1 = Math.max(...quad.map((p) => p.x)) + unit;
+    const y0 = this.snapY(Math.min(...quad.map((p) => p.y)) - unit);
+    const y1 = Math.max(...quad.map((p) => p.y)) + unit;
+
+    ctx.fillStyle = '#160d1c';
+    ctx.globalAlpha = stepAlpha(cfg.alpha, 8);
+    for (let y = y0; y < y1; y += unit) {
+      for (let x = x0; x < x1; x += unit) {
+        if (inside(x + unit / 2, y + unit / 2)) ctx.fillRect(x, y, unit, unit);
+      }
+    }
+
+    /* a harder, darker patch under each wheel - what actually plants the car */
+    const v = this.cfg.vehicle;
+    const nose = Math.cos(car.heading * RAD);
+    const side = -Math.sin(car.heading * RAD);
+    ctx.globalAlpha = stepAlpha(cfg.wheelAlpha, 8);
+    for (const [along, across] of [
+      [v.wheelbase / 2, v.width / 2], [v.wheelbase / 2, -v.width / 2],
+      [-v.wheelbase / 2, v.width / 2], [-v.wheelbase / 2, -v.width / 2],
+    ]) {
+      const p = this.project(
+        car.xg + side * along + nose * across,
+        car.d + nose * along - side * across
+      );
+      const r = Math.max(unit, Math.round(0.35 * p.ppm));
+      ctx.fillRect(this.snapX(p.x - r), this.snapY(p.y + bob) - unit, r * 2, unit * 2);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  drawReflection(car, bob, time) {
     const refl = this.cfg.reflection;
-    const { unit } = this.geo;
-
-    ctx.drawImage(
-      this.shadowCanvas,
-      Math.round(car.x - (this.shadowCanvas.width - car.w) / 2),
-      Math.round(car.groundY - car.tilt - this.shadowPad + bob)
-    );
-
-    /* blit the reflection band by band with a slow sideways sway */
-    const rc = this.reflCanvas;
-    const bandH = this.reflBandH;
+    const ctx = this.ctx;
+    const unit = this.geo.unit;
+    const rc = car.frame.reflection;
+    const h = Math.round(car.h * refl.squash);
+    const bandH = Math.max(unit, Math.round(h / refl.bands));
+    const srcBand = rc.height / Math.max(1, Math.ceil(h / bandH));
     const amp = refl.wobble * unit;
-    const baseY = car.groundY - car.tilt + bob;
-    for (let y = 0; y < rc.height; y += bandH) {
-      const h = Math.min(bandH, rc.height - y);
+
+    let sy = 0;
+    for (let y = 0; y < h; y += bandH) {
+      const dh = Math.min(bandH, h - y);
+      const sh = Math.min(srcBand, rc.height - sy);
+      if (sh <= 0) break;
       const k = y / bandH;
       const sway =
         Math.sin(time * refl.speed + k * 0.9) * amp +
         Math.sin(time * refl.speed * 0.43 + k * 2.1) * amp * 0.55;
       ctx.drawImage(
         rc,
-        0, y, rc.width, h,
-        car.x + Math.round(sway / unit) * unit, baseY + y, rc.width, h
+        0, sy, rc.width, sh,
+        car.x + Math.round(sway / unit) * unit, car.groundY + bob + y, car.w, dh
       );
+      sy += sh;
     }
+  }
+
+  drawCar(car, bob) {
+    const ctx = this.ctx;
+    const f = car.frame;
+    if (f.flip) {
+      ctx.save();
+      ctx.translate(car.x + car.w, car.top + bob);
+      ctx.scale(-1, 1);
+      ctx.drawImage(f.img, 0, 0, car.w, car.h);
+      ctx.restore();
+    } else {
+      ctx.drawImage(f.img, car.x, car.top + bob, car.w, car.h);
+    }
+  }
+
+  /** A blocky dark flicker at each driven wheel - reads as spin, stays hard. */
+  drawWheels(car, bob, time) {
+    const cfg = this.cfg.wheel;
+    const ctx = this.ctx;
+    const unit = this.geo.unit;
+    const v = this.cfg.vehicle;
+    const nose = Math.cos(car.heading * RAD);
+    const side = -Math.sin(car.heading * RAD);
+    const beat = (time * cfg.rate) | 0;
+
+    ctx.fillStyle = cfg.colour;
+    for (const across of [v.width / 2, -v.width / 2]) {
+      const p = this.project(
+        car.xg - side * (v.wheelbase / 2) + nose * across,
+        car.d - nose * (v.wheelbase / 2) - side * across
+      );
+      const r = Math.max(unit, Math.round(0.33 * p.ppm));
+      for (let y = -r * 2; y < 0; y += unit) {
+        for (let x = -r; x < r; x += unit) {
+          if (hash2((x / unit) | 0, beat + ((y / unit) | 0) * 7) > 0.45) continue;
+          ctx.globalAlpha = stepAlpha(cfg.alpha, 4);
+          ctx.fillRect(this.snapX(p.x + x), this.snapY(p.y + bob + y), unit, unit);
+        }
+      }
+    }
+    ctx.globalAlpha = 1;
   }
 
   /** A wobbling vertical streak of warm pixels over the baked sun reflection.
@@ -697,19 +799,16 @@ class PixelBackground {
       const sway =
         Math.sin(t * 7.5 + time * s.speed) * s.wobble +
         Math.sin(t * 2.1 - time * s.speed * 0.6) * s.wobble * 0.7;
-      /* the streak widens as it comes toward the viewer, like the baked one */
       const spread = halfW * lerp(0.4, 1.3, t);
       const centre = cx + sway * unit;
 
-      const roll = hash2(r * 31, beat);
-      if (roll > s.density) continue;
+      if (hash2(r * 31, beat) > s.density) continue;
       const dashes = 1 + ((hash2(r, beat + 7) * 2) | 0);
       for (let d = 0; d < dashes; d++) {
         const jitter = (hash2(r * 17 + d, beat) - 0.5) * 2 * spread;
         const len = Math.round(lerp(s.dash[0], s.dash[1], hash2(r + d * 5, beat + 3)));
         const a = stepAlpha(
-          s.alpha * (1 - t * 0.4) * (0.45 + 0.55 * hash2(r * 3 + d, beat + 11)),
-          8
+          s.alpha * (1 - t * 0.4) * (0.45 + 0.55 * hash2(r * 3 + d, beat + 11)), 8
         );
         if (a <= 0) continue;
         ctx.globalAlpha = a;
@@ -720,13 +819,12 @@ class PixelBackground {
     ctx.globalAlpha = 1;
   }
 
-  drawGlints(time) {
+  drawGlints(time, car) {
     const cfg = this.cfg.glints;
     const g = this.geo;
     const ctx = this.ctx;
     const unit = g.unit;
     const ms = time * 1000;
-    const car = this.car;
     for (const s of this.glints) {
       const phase = ((ms / s.period + s.phase) % 1 + 1) % 1;
       if (phase > cfg.duty) continue;
@@ -743,40 +841,8 @@ class PixelBackground {
     ctx.globalAlpha = 1;
   }
 
-  /** Blocky dark spokes sweeping the rear wheel - reads as spin, stays hard-edged. */
-  drawWheel(time, bob) {
-    const cfg = this.cfg.wheel;
-    const ctx = this.ctx;
-    const unit = this.geo.unit;
-    const rear = this.car.rear;
-    const cx = rear.x;
-    const cy = rear.y - rear.h * 0.5 + bob;
-    const rx = rear.w * 0.5;
-    const ry = rear.h * 0.5;
-    const turn = time * cfg.rpm;
-
-    ctx.globalAlpha = cfg.alpha;
-    ctx.fillStyle = cfg.colour;
-    /* half the scene's block: the car is drawn at a finer pixel size than
-       the artwork, so the spokes match the sprite rather than the pan */
-    const step = Math.max(2, Math.round(unit * 0.5));
-    for (let y = -ry; y < ry; y += step) {
-      for (let x = -rx; x < rx; x += step) {
-        const nx = x / rx;
-        const ny = y / ry;
-        if (nx * nx + ny * ny > 0.92) continue;
-        const ang = Math.atan2(ny, nx) / (Math.PI * 2);
-        const phase = (ang * cfg.spokes + turn) % 1;
-        if (((phase % 1) + 1) % 1 > 0.42) continue;
-        ctx.fillRect(Math.round(cx + x), Math.round(cy + y), step, step);
-      }
-    }
-    ctx.globalAlpha = 1;
-  }
-
   drawSpray(bob) {
     const ctx = this.ctx;
-    const car = this.car;
     const unit = this.geo.unit;
     const size = Math.max(2, Math.round(unit * 0.6));
     for (const p of this.particles) {
@@ -784,20 +850,49 @@ class PixelBackground {
         p.state === 'air' ? 0.95 : 0.55 * (1 - p.settle / p.settleMax)
       );
       if (a <= 0) continue;
-      /* a drop that climbs above the sill is behind the body - don't draw it */
-      if (p.y < car.sill && p.x > car.x && p.x < car.x + car.w) continue;
       ctx.globalAlpha = a;
       ctx.fillStyle = p.colour;
       const w = (p.big ? 2 : 1) * size;
-      const h = p.state === 'settled' ? size : (p.big ? 2 : 1) * size;
       ctx.fillRect(
         Math.round(p.x / size) * size,
         Math.round((p.y + bob) / size) * size,
         p.state === 'settled' ? w + size : w,
-        h
+        p.state === 'settled' ? size : w
       );
     }
     ctx.globalAlpha = 1;
+  }
+
+  /** Geometry overlay - set layer.debug = true to check the car's footing. */
+  drawDebug(car, bob) {
+    const ctx = this.ctx;
+    ctx.strokeStyle = '#00ffcc';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    car.corners.forEach((c, i) =>
+      i ? ctx.lineTo(c.x, c.y + bob) : ctx.moveTo(c.x, c.y + bob));
+    ctx.closePath();
+    ctx.stroke();
+    ctx.fillStyle = '#ff00ff';
+    ctx.fillRect(car.axle.x - 3, car.axle.y + bob - 3, 6, 6);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '11px monospace';
+    ctx.fillText(
+      `d ${car.d.toFixed(1)}m  heading ${car.heading.toFixed(0)}deg`
+      + `  frame ${car.frame.heading}${car.frame.flip ? 'M' : ''}  ${car.w}x${car.h}`,
+      car.x, car.top - 8
+    );
+    ctx.strokeStyle = 'rgba(0,255,204,.45)';
+    ctx.beginPath();
+    for (let i = 0; i <= 64; i++) {
+      const t = (i / 64) * Math.PI * 2;
+      const p = this.project(
+        this.lap.centreX + this.lap.radius * Math.cos(t),
+        this.lap.depth + this.lap.radius * Math.sin(t)
+      );
+      i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y);
+    }
+    ctx.stroke();
   }
 }
 
@@ -816,9 +911,7 @@ function deepMerge(base, extra) {
 
 export function mountPixelBackground(host = document.body, overrides = {}) {
   const layer = new PixelBackground(host, deepMerge(CONFIG, overrides));
-  /* await layer.ready if you need the measured geometry (layer.car / layer.geo) */
+  /* await layer.ready if you need the measured geometry (layer.geo) */
   layer.ready = layer.start();
   return layer;
 }
-
-export default mountPixelBackground;

@@ -11,8 +11,7 @@
 }
 
 /* Every raster layer is nearest-neighbour: no smoothing, ever. */
-.pxbg__scene,
-.pxbg__car {
+.pxbg__scene {
   position: absolute;
   top: 0;
   left: 0;
@@ -22,8 +21,7 @@
   will-change: transform;
 }
 
-.pxbg__fx,
-.pxbg__ground {
+.pxbg__fx {
   position: absolute;
   top: 0;
   left: 0;
@@ -34,15 +32,11 @@
 
 /* Nothing has faded in yet - avoid a flash of the letterbox colour. */
 .pxbg:not(.is-ready) .pxbg__scene,
-.pxbg:not(.is-ready) .pxbg__ground,
-.pxbg:not(.is-ready) .pxbg__car,
 .pxbg:not(.is-ready) .pxbg__fx {
   opacity: 0;
 }
 
 .pxbg.is-ready .pxbg__scene,
-.pxbg.is-ready .pxbg__ground,
-.pxbg.is-ready .pxbg__car,
 .pxbg.is-ready .pxbg__fx {
   opacity: 1;
   transition: opacity 220ms linear;
@@ -50,8 +44,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .pxbg.is-ready .pxbg__scene,
-  .pxbg.is-ready .pxbg__ground,
-  .pxbg.is-ready .pxbg__car,
   .pxbg.is-ready .pxbg__fx {
     transition: none;
   }
