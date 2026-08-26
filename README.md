@@ -13,11 +13,14 @@ work, since the layer sits at `z-index: -1`.
 index.html                 bare page - the layer and an empty content slot
 src/pixel-background.js    the background layer (ES module, no dependencies)
 src/pixel-background.css   its four layers
-scripts/cutout_car.py      removes the studio grey behind the car sprite
+scripts/cutout_car.py      removes the studio grey behind a single car sprite
+scripts/slice_angles.py    cuts the turntable sheet into per-heading sprites
 assets/background.png      the scene, 1672x941
-assets/car.png             the car render as delivered, on flat grey
+assets/car.png             the first car render as delivered, on flat grey
 assets/car-cutout.png      generated: grey removed, source canvas kept
 assets/car-sprite.png      generated: the same cutout trimmed to the car
+assets/car-angles.png      the turntable sheet: nine headings, tail-on to nose-on
+assets/angles/00-08.png    generated: one cut, trimmed sprite per heading
 ```
 
 ## Run it
@@ -49,6 +52,35 @@ any scale. The script also prints the wheel anchors as fractions of the trimmed
 sprite; `CONFIG.car.rearWheel` in the JS uses those numbers, so re-run it if the
 sprite ever changes.
 
+## Slicing the turntable sheet
+
+```sh
+python3 scripts/slice_angles.py
+```
+
+Cells are found by what is on the canvas, not by dividing the image into
+thirds, so ragged margins and uneven placement do not matter. Each cell gets
+the same grey-removal treatment as the single sprite.
+
+It also measures. End-on cells come out taller than the side-on one, and most
+of that is real rather than drift: on a turntable a nose-on car's near end sits
+half a car-length closer to the camera, so it genuinely renders larger, which
+predicts
+
+```
+boost = depth / (depth - (length / 2) * |cos heading|)
+```
+
+The script least-squares fits `depth` across the nine cells and reports it,
+along with the car's dimensions *as drawn* — the render is stubbier than a real
+Falcon (4.05 m long for a 1.45 m roof, against 5.16 x 1.44) and matching the
+art is what keeps the shadow under the car. It flags any cell more than 8% off
+the fitted curve, and any cell clipped by the canvas edge.
+
+Using the fitted curve rather than the raw per-cell numbers matters: a
+generated sheet drifts a few per cent per cell, and feeding that drift straight
+to the renderer makes the car pop every time the sprite changes.
+
 ## Using the layer
 
 ```js
@@ -79,25 +111,25 @@ car over them, and the spray over the car.
 
 ```js
 frames: [
-  { src: '.../car-tail.png',  heading: 0   },   // driving away from camera
-  { src: '.../car-side.png',  heading: 90  },   // nose to the left of screen
-  { src: '.../car-nose.png',  heading: 180 },   // driving at the camera
+  { src: sprite('00.png'), heading: 0   },   // driving away from camera
+  { src: sprite('04.png'), heading: 90  },   // nose to the left of screen
+  { src: sprite('08.png'), heading: 180 },   // driving at the camera
 ],
 ```
 
-Three rules:
+Two rules:
 
 - **Headings past 180 are free.** Each frame is mirrored automatically, so a
-  sheet only ever needs 0-180. Set `mirror: false` on a frame to opt out.
+  sheet only ever needs 0-180. Nine cells become sixteen usable views. Set
+  `mirror: false` on a frame to opt out.
 - **Spacing does not have to be even.** The renderer picks whichever frame is
   nearest the car's current heading, so measured angles from a generated sheet
   work as well as exact ones.
-- **`metresTall`** (default 1.45) is what the sprite's full height represents
-  in the world; that is what sets its on-screen size at any depth.
 
-With a single view supplied the car snaps between it and its mirror twice a
-lap, which looks wrong on purpose - it is a placeholder until a full set of
-angles exists.
+Sizing is not per-frame. `turntable.depth` replays the sheet's own perspective
+continuously off the car's *real* heading rather than off whichever sprite was
+picked, so the car never pops when the view changes - measured at 1.1% maximum
+frame-to-frame size change across a lap.
 
 ## Tuning
 
@@ -130,6 +162,8 @@ blur, no glow, no `filter`.
 - **Puddle glints** - warm specks at fixed spots, hard on and off. The
   positions come from a seeded PRNG, so they never move between loads; glints
   that would land on the car are skipped.
+- **Depth sorting** - the spray leaves the rear axle, so it is drawn behind the
+  car when the car is coming toward you and in front when it is going away.
 - **Car bob** - one whole sprite-pixel up and down on a slow cycle, so the
   sprite's own pixel grid stays aligned.
 - **Wheel spin** - a blocky dark flicker at each driven wheel's projected

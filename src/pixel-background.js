@@ -14,6 +14,9 @@
 
 /* ------------------------------------------------------------------ config */
 
+/** Car views live in assets/angles/, resolved against this module. */
+const sprite = (name) => new URL(`../assets/angles/${name}`, import.meta.url).href;
+
 export const CONFIG = {
   art: {
     /* resolved against this module, so the layer works from any page URL */
@@ -33,20 +36,41 @@ export const CONFIG = {
      180 = nose-on (driving straight at the camera)
      Headings past 180 are generated automatically by mirroring, so a sheet
      only ever needs 0..180. Spacing does not have to be even - the renderer
-     picks the nearest available heading, so measured angles are fine.
-     `metresTall` is what the sprite's full height represents in the world. */
+     picks the nearest available heading, so measured angles are fine. */
   frames: [
-    { src: new URL('../assets/car-sprite.png', import.meta.url).href, heading: 52 },
+    { src: sprite('00.png'), heading: 0 },
+    { src: sprite('01.png'), heading: 22.5 },
+    { src: sprite('02.png'), heading: 45 },
+    { src: sprite('03.png'), heading: 67.5 },
+    { src: sprite('04.png'), heading: 90 },
+    { src: sprite('05.png'), heading: 112.5 },
+    { src: sprite('06.png'), heading: 135 },
+    { src: sprite('07.png'), heading: 157.5 },
+    { src: sprite('08.png'), heading: 180 },
   ],
-  frameDefaults: { metresTall: 1.45, mirror: true },
+  frameDefaults: { mirror: true },
 
   /* Measured off the artwork: a 0.75 m cone is 49 px tall based at y 483 and
      97 px tall based at y 575, which puts the ground plane's vanishing line
      here. Everything else in the projection follows from it. */
   scene: { horizon: 0.4134 },
 
-  /* Falcon BA ute, metres. */
-  vehicle: { length: 5.16, width: 1.86, height: 1.45, wheelbase: 3.1 },
+  /* Metres - measured off the sprite sheet, not off a real Falcon. The render
+     is stubbier than the real thing (4.05 m long for a 1.45 m roof, against
+     5.16 x 1.44), and matching the art is what keeps the shadow under the
+     car. scripts/slice_angles.py prints these. */
+  vehicle: { length: 4.05, width: 2.01, height: 1.45, wheelbase: 2.44 },
+
+  /* How far the sprite sheet was shot from, in metres. An end-on car renders
+     bigger than a side-on one at the same centre distance, because its near
+     end sits half a car-length closer to the camera:
+
+       boost = depth / (depth - (length / 2) * |cos heading|)
+
+     The sheet has that baked into its cells; this replays it continuously off
+     the car's real heading rather than off the chosen sprite, so the car does
+     not pop each time the view changes. slice_angles.py fits the depth. */
+  turntable: { depth: 8.5 },
 
   /* Camera on the ground plane. height falls out of the calibration: the car's
      roofline lands on the horizon, and on a flat plane the horizon sits at eye
@@ -421,31 +445,43 @@ class PixelBackground {
     const centre = this.project(xg, d);
     const nose = Math.cos(heading * RAD);      // component along +d
     const side = -Math.sin(heading * RAD);     // component along +x
+    /* smooth in `heading`, so it never steps when the sprite does */
+    const td = this.cfg.turntable.depth;
+    const boost = td / (td - (vehicle.length / 2) * Math.abs(nose));
+    const metresTall = vehicle.height * boost;
 
-    /* footprint corners, so the shadow and the sprite's footing agree */
+    /* Ground points around the car, projected and then expanded by the frame's
+       boost so they keep pace with a sprite drawn larger than its centre depth
+       alone would give. */
+    const at = (along, across) => {
+      const p = this.project(
+        xg + side * along + nose * across,
+        d + nose * along - side * across
+      );
+      return {
+        x: centre.x + (p.x - centre.x) * boost,
+        y: centre.y + (p.y - centre.y) * boost,
+        ppm: p.ppm * boost,
+      };
+    };
+
     const hl = vehicle.length / 2;
     const hw = vehicle.width / 2;
-    const corners = [
-      [hl, hw], [hl, -hw], [-hl, -hw], [-hl, hw],
-    ].map(([along, across]) => {
-      const px = xg + side * along + nose * across;
-      const pd = d + nose * along - side * across;
-      return this.project(px, pd);
-    });
+    const hb = vehicle.wheelbase / 2;
+    const corners = [[hl, hw], [hl, -hw], [-hl, -hw], [-hl, hw]]
+      .map(([a, c]) => at(a, c));
+    /* front pair first, then the driven rear pair */
+    const wheels = [[hb, hw], [hb, -hw], [-hb, hw], [-hb, -hw]]
+      .map(([a, c]) => at(a, c));
+    const axle = at(-hb, 0);
 
-    const h = Math.round(frame.metresTall * centre.ppm);
+    const h = Math.round(metresTall * centre.ppm);
     const w = Math.round((frame.img.naturalWidth / frame.img.naturalHeight) * h);
     /* stand the sprite on the nearest corner of its own footprint */
     const groundY = Math.round(Math.max(...corners.map((c) => c.y)));
 
-    /* rear axle, for the spray */
-    const axle = this.project(
-      xg - side * (vehicle.wheelbase / 2),
-      d - nose * (vehicle.wheelbase / 2)
-    );
-
     return {
-      xg, d, heading, travel, frame, corners, axle,
+      xg, d, heading, travel, frame, corners, wheels, axle, boost,
       ppm: centre.ppm,
       x: Math.round(centre.x - w / 2),
       w, h, groundY,
@@ -634,9 +670,14 @@ class PixelBackground {
     this.drawReflection(car, bob, time);
     this.drawShimmer(time);
     this.drawGlints(time, car);
+    /* The spray leaves the rear axle, so when the car is driving toward the
+       camera the water is further away than the bodywork and belongs behind
+       it; when it is driving away, the water is nearer and belongs in front. */
+    const sprayBehind = Math.cos(car.heading * RAD) < 0;
+    if (sprayBehind) this.drawSpray(bob);
     this.drawCar(car, bob);
     this.drawWheels(car, bob, time);
-    this.drawSpray(bob);
+    if (!sprayBehind) this.drawSpray(bob);
     if (this.debug) this.drawDebug(car, bob);
   }
 
@@ -691,18 +732,8 @@ class PixelBackground {
     }
 
     /* a harder, darker patch under each wheel - what actually plants the car */
-    const v = this.cfg.vehicle;
-    const nose = Math.cos(car.heading * RAD);
-    const side = -Math.sin(car.heading * RAD);
     ctx.globalAlpha = stepAlpha(cfg.wheelAlpha, 8);
-    for (const [along, across] of [
-      [v.wheelbase / 2, v.width / 2], [v.wheelbase / 2, -v.width / 2],
-      [-v.wheelbase / 2, v.width / 2], [-v.wheelbase / 2, -v.width / 2],
-    ]) {
-      const p = this.project(
-        car.xg + side * along + nose * across,
-        car.d + nose * along - side * across
-      );
+    for (const p of car.wheels) {
       const r = Math.max(unit, Math.round(0.35 * p.ppm));
       ctx.fillRect(this.snapX(p.x - r), this.snapY(p.y + bob) - unit, r * 2, unit * 2);
     }
@@ -756,17 +787,10 @@ class PixelBackground {
     const cfg = this.cfg.wheel;
     const ctx = this.ctx;
     const unit = this.geo.unit;
-    const v = this.cfg.vehicle;
-    const nose = Math.cos(car.heading * RAD);
-    const side = -Math.sin(car.heading * RAD);
     const beat = (time * cfg.rate) | 0;
 
     ctx.fillStyle = cfg.colour;
-    for (const across of [v.width / 2, -v.width / 2]) {
-      const p = this.project(
-        car.xg - side * (v.wheelbase / 2) + nose * across,
-        car.d - nose * (v.wheelbase / 2) - side * across
-      );
+    for (const p of car.wheels.slice(2)) {   // the driven pair
       const r = Math.max(unit, Math.round(0.33 * p.ppm));
       for (let y = -r * 2; y < 0; y += unit) {
         for (let x = -r; x < r; x += unit) {
