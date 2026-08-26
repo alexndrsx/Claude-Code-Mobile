@@ -12,15 +12,19 @@ work, since the layer sits at `z-index: -1`.
 ```
 index.html                 bare page - the layer and an empty content slot
 src/pixel-background.js    the background layer (ES module, no dependencies)
-src/pixel-background.css   its four layers
-scripts/cutout_car.py      removes the studio grey behind a single car sprite
-scripts/slice_angles.py    cuts the turntable sheet into per-heading sprites
-assets/background.png      the scene, 1672x941
-assets/car.png             the first car render as delivered, on flat grey
-assets/car-cutout.png      generated: grey removed, source canvas kept
-assets/car-sprite.png      generated: the same cutout trimmed to the car
-assets/car-angles.png      the turntable sheet: nine headings, tail-on to nose-on
-assets/angles/00-08.png    generated: one cut, trimmed sprite per heading
+src/pixel-background.css   its three stacked layers
+scripts/key_layers.py      keys the scene layers off flat magenta
+scripts/car3d.py           the ute and the cone as geometry, and the renderer
+scripts/render_car.py      renders the turntable sheet and the cone sprite
+scripts/cutout_car.py      removes the studio grey behind the original render
+assets/sky|clouds|pan|trees|gravel|grass.png
+                           the scene as delivered, six layers on flat magenta
+assets/layers/*.webp       generated: the same layers keyed to transparency
+assets/car-turntable.webp  generated: 32 headings x 4 wheel phases
+assets/cone.webp           generated: one witch's hat
+assets/car.png             the original car render, on flat grey
+assets/car-sprite.png      generated: that render cut out, kept as a reference
+assets/background.png      the original single-image scene, superseded
 ```
 
 ## Run it
@@ -31,55 +35,86 @@ ES modules need a server - `file://` will not work.
 python3 -m http.server 8000     # then open http://localhost:8000
 ```
 
-## Cutting the car out
+## The scene is six layers, not one painting
+
+Pulling the clouds and the grass back out of a flat painting means guessing
+which pixels belong to them, and the guesses leak: a blur-based sky/cloud split
+took the tops of the pine trees with it, so the treeline scrolled with the
+weather. Six separate images remove the guessing entirely.
+
+They arrive on flat `#FF00FF`, the one colour a sunset does not contain.
+`scripts/key_layers.py` keys them to transparency once, offline:
 
 ```sh
-pip install pillow
-python3 scripts/cutout_car.py
+pip install pillow numpy
+python3 scripts/key_layers.py
 ```
 
-The source is a lossily-compressed render, so the "flat" grey is actually noisy
-and every outline pixel carries a lighter fringe. Three passes deal with that:
+Tolerance is a sum of channel distance from pure magenta. The key comes back
+from the art tool slightly off - (243,6,247), (233,9,244), (241,4,246) - so 70
+leaves a pink fringe all round the trees and 170 removes it while touching
+nothing real. The composite comes out with **zero** pixels within 170 of the key.
 
-1. **flood fill inwards from the border**, so grey *inside* the sprite - the
-   alloy rims, the glass, the body panels - is never touched;
-2. **peel the halo**: any pixel left on the silhouette that still reads as
-   near-grey at roughly backdrop brightness, four rings deep;
-3. **despeckle**: drop stray islands, fill pinholes.
+Two details are worth keeping:
 
-Alpha stays binary - every pixel is 0 or 255, so the outline keeps hard edges at
-any scale. The script also prints the wheel anchors as fractions of the trimmed
-sprite; `CONFIG.car.rearWheel` in the JS uses those numbers, so re-run it if the
-sprite ever changes.
+- **The colour under transparent pixels is cleared to black.** PNG and WebP can
+  run-length a field of zeroes but not a field of magenta; this halves the files.
+- **The treeline is drawn *after* the pan.** The barriers then cover the pan's
+  top row, which closes the seam between them. It is a draw-order fix, not an
+  edit to anyone's artwork.
 
-## Slicing the turntable sheet
+Output is lossless WebP: identical pixels, about a quarter smaller than PNG,
+and read by every browser that can run this page. The six layers total ~3.1 MB,
+of which the sky and the pan are 2.4 MB - they are dense, finely dithered
+full-frame images, and that is the floor without touching the art itself.
+
+## The car is geometry, not a drawing
+
+Nine rounds of generated turntable sheets could not keep the tray's
+foreshortening consistent: an image model has no model of the vehicle, so each
+cell is drawn from scratch and nothing forces cell 3 to agree with cell 4. A
+mesh cannot disagree with itself.
 
 ```sh
-python3 scripts/slice_angles.py
+python3 scripts/render_car.py            # the 32 x 4 sheet
+python3 scripts/render_car.py --cone     # the traffic cone
+python3 scripts/render_car.py --one 90   # a single heading, to look at
 ```
 
-Cells are found by what is on the canvas, not by dividing the image into
-thirds, so ragged margins and uneven placement do not matter. Each cell gets
-the same grey-removal treatment as the single sprite.
+`scripts/car3d.py` holds the ute as a run of cross-sections lofted into a
+shell, a cab, four wheels and some trim, all in metres, plus a small
+z-buffered rasteriser. Three things make the output pixel art rather than a
+downsampled 3D render:
 
-It also measures. End-on cells come out taller than the side-on one, and most
-of that is real rather than drift: on a turntable a nose-on car's near end sits
-half a car-length closer to the camera, so it genuinely renders larger, which
-predicts
+- **No anti-aliasing anywhere.** Edges land on whole pixels, hard.
+- **Every face snaps to its material's ramp.** Ten anchor colours per material,
+  sampled off the original `car.png` - a charcoal ute against a low sun, so
+  most of the palette is near-black and the top of every ramp is warm rim light.
+- **Ordered noise dither between ramp steps.** The artwork dithers a pixel at a
+  time rather than drawing flat blocks, so a face shaded to one solid colour
+  reads as vector art beside it. A Bayer matrix would be the textbook choice,
+  but the sprite is drawn at roughly half size for most of the lap and
+  nearest-neighbour sampling turns a regular threshold grid into a moire
+  checkerboard; noise has nothing to beat against.
 
-```
-boost = depth / (depth - (length / 2) * |cos heading|)
-```
+The renderer uses **the scene's own camera** - `focal 1.3821` scene-heights,
+eye height `1.438 m`, the numbers measured off the artwork's cones. That is
+what lets a cell drop onto a point on the pan at the right size with no fudge
+factor, and it is why the sprite's roofline sits on the horizon at every depth.
 
-The script least-squares fits `depth` across the nine cells and reports it,
-along with the car's dimensions *as drawn* — the render is stubbier than a real
-Falcon (4.05 m long for a 1.45 m roof, against 5.16 x 1.44) and matching the
-art is what keeps the shadow under the car. It flags any cell more than 8% off
-the fitted curve, and any cell clipped by the canvas edge.
+Because the geometry is real, several hacks the drawn sheets needed are simply
+gone: no mirroring (so the sun stays on one side of the car), no per-cell size
+fitting, no `turntable.boost` curve to stop the car popping between views. An
+end-on car renders larger than a side-on one because its near end genuinely is
+closer, not because a curve says so.
 
-Using the fitted curve rather than the raw per-cell numbers matters: a
-generated sheet drifts a few per cent per cell, and feeding that drift straight
-to the renderer makes the car pop every time the sprite changes.
+### Wheels
+
+Front wheels carry 18 degrees of opposite lock, baked in - the lap direction is
+fixed, so the steering angle is too. Wheel spin is baked as **four phases** of a
+five-spoke rim with alternating tread blocks, cycled at `car.spinHz`; no frame
+ever shows the same wheel as the one before it. The sheet is rendered at 9 m,
+the lap's nearest point, so a sprite is never upscaled.
 
 ## Using the layer
 
@@ -92,44 +127,19 @@ await layer.ready;                                    // geometry is measured
 layer.destroy();                                      // unbinds and removes
 ```
 
-Four stacked layers inside one `position: fixed; z-index: -1; pointer-events: none`
-root:
+Three stacked canvases inside one `position: fixed; z-index: -1;
+pointer-events: none` root:
 
 | layer | what it does |
 | --- | --- |
-| `.pxbg__scene` | `background.png`, sized to cover, `image-rendering: pixelated` |
-| `.pxbg__fx` | canvas: shadow, reflection, shimmer, glints, the car, wheels, spray |
+| `.pxbg__sky` | sky plus the drifting clouds; only the cloud band is repainted |
+| `.pxbg__scene` | pan, treeline and gravel, painted once |
+| `.pxbg__fx` | shimmer, glints, shadow, reflection, cones, the car, spray, grass |
 
-The car moved onto the canvas when it started driving: it changes size every
-frame, and `drawImage` with smoothing off is both faster and more precise than
-resizing an `<img>`. Draw order puts the shadow and reflection on the pan, the
-car over them, and the spray over the car.
-
-## Adding car angles
-
-`CONFIG.frames` is the list of available views of the car:
-
-```js
-frames: [
-  { src: sprite('00.png'), heading: 0   },   // driving away from camera
-  { src: sprite('04.png'), heading: 90  },   // nose to the left of screen
-  { src: sprite('08.png'), heading: 180 },   // driving at the camera
-],
-```
-
-Two rules:
-
-- **Headings past 180 are free.** Each frame is mirrored automatically, so a
-  sheet only ever needs 0-180. Nine cells become sixteen usable views. Set
-  `mirror: false` on a frame to opt out.
-- **Spacing does not have to be even.** The renderer picks whichever frame is
-  nearest the car's current heading, so measured angles from a generated sheet
-  work as well as exact ones.
-
-Sizing is not per-frame. `turntable.depth` replays the sheet's own perspective
-continuously off the car's *real* heading rather than off whichever sprite was
-picked, so the car never pops when the view changes - measured at 1.1% maximum
-frame-to-frame size change across a lap.
+Splitting the sky off is what lets the clouds scroll *behind* the treeline
+without the trees ever being redrawn with them. The car lives on the canvas
+because it changes size every frame, and `drawImage` with smoothing off is both
+faster and more precise than resizing an `<img>`.
 
 ## Tuning
 
@@ -139,21 +149,23 @@ stay glued to the scene at any window size:
 
 - `drive.*` - the circuit: radius and depth in metres, lap time, direction,
   and `slip`, the angle the nose holds inside the direction of travel
+- `car.*` - the sheet's cell size, anchor and render depth, printed by
+  `render_car.py`; change one, change the other
+- `cones.*` - how many witch's hats, and how far outside the lap they ring it
 - `scene.horizon` / `camera.*` / `vehicle.*` - the ground plane (below)
 - `spray.*` - volume, arc, colours, how long splashes linger
 - `shimmer.*` - the streak's column, width, density and sway
 - `glints.*` - count, seed, blink period, duty cycle
-- `bob.pixels` / `bob.periodMs` - the idle bounce
-- `wheel.*` - spoke count, revolutions per second, darkness
+- `bob.*` - the idle bounce
+- `shadow.*` - how far the shadow reaches and which way it falls
 - `grass.*` / `clouds.*` - wind speed and how much the blades lean
-- `cones` - the boxes lifted out of the scene for depth sorting
+- `art.block` - how coarse the canvas effects are, in source pixels
 - `fps` - the loop cap
 
 ### Effects
 
 All of it is drawn as hard-edged squares snapped to the artwork's own pixel
-grid (~6.5 source px per art pixel), with alpha quantised to a few steps. No
-blur, no glow, no `filter`.
+grid, with alpha quantised to a few steps. No blur, no glow, no `filter`.
 
 - **Water spray** - drops leave the rear axle thrown back along the car's own
   direction of travel, worked out in metres and projected, so it stays right at
@@ -165,21 +177,24 @@ blur, no glow, no `filter`.
   positions come from a seeded PRNG, so they never move between loads; glints
   that would land on the car are skipped.
 - **Depth sorting** - the spray leaves the rear axle, so it is drawn behind the
-  car when the car is coming toward you and in front when it is going away.
-  Cones painted into the scene are lifted back out and redrawn over the car
-  whenever the car is genuinely further away than they are (`cones`), so it
-  stops driving through them.
+  car when the car is coming toward you and in front when it is going away. The
+  cones ringing the lap are drawn in two depth slices with the car laid into
+  the middle, so it passes behind the ones it has not reached yet.
 - **Wind** - the grass is redrawn over itself with a shear, tips leaning and
-  roots holding; the clouds are split off the sky with a wide blur and scrolled
-  across it. Both layers come out of the artwork at load, so there are no extra
-  assets and the colours always match.
-- **Wheel spin** - blocky spokes sweeping all four wheels off a phase that is
-  continuous in time, so no frame ever repeats the one before it.
+  roots holding; the cloud layer scrolls across the sky. It has ~190 clear
+  pixels at each edge, so a second copy one width back hands over cleanly
+  instead of cutting a cloud in half at the seam.
+- **Wheel spin** - four baked phases of every wheel, cycled continuously. This
+  replaces the flickering overlay the drawn sprites needed: rendering the spin
+  reads better and cannot land on a static-looking frame.
 - **Car bob** - one whole sprite-pixel up and down on a slow cycle, so the
   sprite's own pixel grid stays aligned.
-- **Contact shadow** - the car's 5.16 x 1.86 m footprint projected as a quad
-  and rasterised onto the pixel grid, with a harder patch under each wheel.
-  Being ground-space, it stays correct as the car turns.
+- **Shadow** - the sun sits in front of the camera and only 6 degrees up, so
+  the shadow falls back toward the viewer. It is the convex hull of the car's
+  footprint and that footprint slid away from the sun, rasterised onto the
+  pixel grid with a harder patch under each wheel. Geometry would make it 13 m
+  long, which would swallow the pan, so `shadow.cast` is what it actually
+  reaches.
 
 ### The ground plane
 
@@ -200,9 +215,15 @@ screenY = horizon + ppm * cameraHeight
 ```
 
 which is all `project()` does. The lap is a circle in metres; the car's size,
-its shadow quad, its wheel contacts and the spray origin are all just that
-circle's geometry pushed through the same projection. Change `drive.radius`
-and everything follows.
+its shadow, its wheel contacts and the spray origin are all just that circle's
+geometry pushed through the same projection. Change `drive.radius` and
+everything follows.
+
+Ground points on the car are resolved *inside the rendered cell* and then
+mapped out to the screen, rather than projected straight onto it. The cell
+bakes the perspective it was rendered with, and mapping through it rather than
+around it keeps the wheel contacts and the spray origin exactly on the
+bodywork instead of a percent or two off.
 
 `fitLap()` keeps the circuit on screen. It prefers pushing the lap *further up
 the pan* - smaller on screen but still a real circuit, the same trick the
@@ -212,17 +233,21 @@ out of room (`drive.fit`). On a portrait phone the scene also slides toward
 
 ## Behaviour
 
+Verified in Chromium at 1920x1080, 1440x900, 1280x800, 820x1180 and 390x844:
+
 - **`prefers-reduced-motion: reduce`** - the spray is simulated for 90 frames
   and then a single frame is painted. No `requestAnimationFrame`, no timers;
-  pixels are byte-identical over time.
+  pixels are byte-identical over 1.4 s.
 - **Hidden tab** - `visibilitychange` cancels the rAF and the loop stops
-  advancing entirely; it resumes on return.
-- **30 fps cap** - measured at exactly 30 frames/second under load.
-- **Resize** - debounced relayout: the cover transform, the car, both canvases
-  and the baked shadow and reflection are all rebuilt.
-- **devicePixelRatio** - canvases render at up to 2x with smoothing off and
-  coordinates snapped to whole CSS pixels, so blocks stay square on retina.
+  advancing entirely (0 frames over 0.9 s); it resumes on return.
+- **30 fps cap** - measured at 29-30 frames/second, 2.7 ms median per frame.
+- **The treeline does not move.** The sky and the grass do, the barriers do not.
+- **Resize** - debounced relayout: the cover transform, the lap, the cone ring
+  and both scene canvases are rebuilt.
+- **devicePixelRatio** - the effects canvas renders at up to 2x with smoothing
+  off and coordinates snapped to whole CSS pixels, so blocks stay square on
+  retina.
 
-`layer.debug = true` overlays the projected lap, the car's footprint quad, its
-rear axle and a heading readout - the quickest way to check the circuit after
+`layer.debug = true` overlays the car's footprint quad, its wheel contacts, its
+rear axle and the horizon - the quickest way to check the circuit after
 changing `drive`.

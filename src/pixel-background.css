@@ -10,7 +10,10 @@
   background: #241a2e; /* letterbox colour, only visible for a frame before load */
 }
 
-/* Every raster layer is nearest-neighbour: no smoothing, ever. */
+/* Every raster layer is nearest-neighbour: no smoothing, ever.
+   The sky sits under the scene so the clouds can scroll behind the treeline
+   without the trees ever moving with them. */
+.pxbg__sky,
 .pxbg__scene {
   position: absolute;
   top: 0;
@@ -31,11 +34,13 @@
 }
 
 /* Nothing has faded in yet - avoid a flash of the letterbox colour. */
+.pxbg:not(.is-ready) .pxbg__sky,
 .pxbg:not(.is-ready) .pxbg__scene,
 .pxbg:not(.is-ready) .pxbg__fx {
   opacity: 0;
 }
 
+.pxbg.is-ready .pxbg__sky,
 .pxbg.is-ready .pxbg__scene,
 .pxbg.is-ready .pxbg__fx {
   opacity: 1;
@@ -43,6 +48,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .pxbg.is-ready .pxbg__sky,
   .pxbg.is-ready .pxbg__scene,
   .pxbg.is-ready .pxbg__fx {
     transition: none;
