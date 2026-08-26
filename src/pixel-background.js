@@ -146,8 +146,50 @@ export const CONFIG = {
     colours: ['#ffca7a', '#ffe6b3', '#ff9d4d'],
   },
 
-  /* Blocky dark flicker over the driven wheels. */
-  wheel: { alpha: 0.36, colour: '#100b16', rate: 14 },
+  /* Spokes sweeping every wheel. `revs` is deliberately faster than the road
+     speed would give - the car is sliding, so the wheels are spinning up. The
+     phase is continuous, so no two frames ever show the same wheel. */
+  wheel: {
+    alpha: 0.38,
+    colour: '#0e0a14',
+    spokes: 3,
+    duty: 0.42,
+    revs: 2.6,           // wheel revolutions per second
+    radius: 0.32,        // metres
+    lead: 0.37,          // front wheels offset in phase, so they don't lock step
+  },
+
+  /* Cones painted into the scene that the car can drive behind. Boxes are in
+     artwork pixels; depth comes from the base row through the same projection,
+     so each one only covers the car when the car is genuinely further away.
+     A cone is a triangle, which is what `mask` traces - copying the pixels
+     back out of the background keeps the colours exact. */
+  cones: [
+    { x: 1321, y: 478, w: 47, h: 98 },
+    { x: 712,  y: 435, w: 49, h: 58 },
+    { x: 1497, y: 432, w: 27, h: 54 },
+  ],
+  coneMask: { apex: 0.1, body: 0.34, flange: 0.5, flangeRows: 0.14, sat: 0.45 },
+
+  /* Wind. Both layers are lifted out of the background at load: the grass is
+     drawn back over itself with a shear, the clouds scroll across the sky. */
+  grass: {
+    top: 0.68, bottom: 0.96,
+    sway: 2.2,           // art-pixels at the blade tips
+    speed: 0.55,
+    ripple: 0.014,       // how fast the wave travels across the pan
+    greenBias: 6,        // green must beat red by this much to count as grass
+  },
+  clouds: {
+    /* The baked clouds have to be painted out before the moving copies go
+       down, or the sky ghosts against itself. See liftClouds. */
+    top: 0.0, bottom: 0.315,
+    drift: 4.4,          // artwork pixels per second
+    contrast: 9,         // how far a cloud stands proud of the blurred sky
+    blur: { x: 56, y: 9 },
+    feather: 0.05,       // share of the width dithered out at each seam
+    sun: { x: 240, y: 225, w: 80, h: 80 },   // left where it is
+  },
 
   fps: 30,
 };
@@ -342,9 +384,213 @@ class PixelBackground {
     this.ctx.imageSmoothingEnabled = false;
 
     this.fitLap();
+    this.liftLayers();
     this.buildReflections();
     this.buildGlints();
     this.particles.length = 0;
+  }
+
+  /** Read the scene image once, so cones, grass and clouds can be lifted
+      out of it and drawn back on the canvas. No extra assets: the pixels come
+      from the artwork itself, so the colours always match exactly. */
+  sceneData() {
+    if (this._sceneData) return this._sceneData;
+    const { w, h } = this.cfg.art.sceneSize;
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const cx = c.getContext('2d', { willReadFrequently: true });
+    cx.imageSmoothingEnabled = false;
+    cx.drawImage(this.sceneImg, 0, 0, w, h);
+    this._sceneData = cx.getImageData(0, 0, w, h);
+    return this._sceneData;
+  }
+
+  liftLayers() {
+    let src;
+    try {
+      src = this.sceneData();
+    } catch (err) {
+      /* a cross-origin scene image taints the canvas - keep the layer working
+         without the wind and the cone occlusion rather than throwing */
+      console.warn('pixel-background: scene pixels unreadable, wind disabled', err);
+      this.cones = [];
+      this.grassLayer = this.cloudLayer = null;
+      return;
+    }
+    this.liftCones(src);
+    this.grassLayer = this.liftGrass(src);
+    this.cloudLayer = this.liftClouds(src);
+  }
+
+  /** Cut each cone out of the scene with a triangular mask and note its depth. */
+  liftCones(src) {
+    const m = this.cfg.coneMask;
+    const sw = this.cfg.art.sceneSize.w;
+    this.cones = this.cfg.cones.map((box) => {
+      const c = document.createElement('canvas');
+      c.width = box.w;
+      c.height = box.h;
+      const cx = c.getContext('2d');
+      const out = cx.createImageData(box.w, box.h);
+      const flange = Math.max(1, Math.round(box.h * m.flangeRows));
+      for (let j = 0; j < box.h; j++) {
+        const t = j / (box.h - 1);
+        const half = (j >= box.h - flange ? m.flange : lerp(m.apex, m.body, t)) * box.w;
+        for (let i = 0; i < box.w; i++) {
+          if (Math.abs(i - box.w / 2) > half) continue;
+          const s = ((box.y + j) * sw + box.x + i) * 4;
+          const r = src.data[s], g = src.data[s + 1], b = src.data[s + 2];
+          const mx = Math.max(r, g, b);
+          const sat = mx === 0 ? 0 : (mx - Math.min(r, g, b)) / mx;
+          /* the core is always kept; the flanks only where the paint is
+             saturated enough to be cone rather than warm wet pan */
+          if (Math.abs(i - box.w / 2) > half * 0.6 && sat < m.sat) continue;
+          const o = (j * box.w + i) * 4;
+          out.data[o] = r;
+          out.data[o + 1] = g;
+          out.data[o + 2] = b;
+          out.data[o + 3] = 255;
+        }
+      }
+      cx.putImageData(out, 0, 0);
+      const v = (box.y + box.h) / this.cfg.art.sceneSize.h;
+      return { box, canvas: c, depth: this.depthAtRow(v) };
+    });
+  }
+
+  /** Depth in metres of a ground row, given as a fraction of the artwork. */
+  depthAtRow(v) {
+    const drop = v - this.cfg.scene.horizon;
+    return drop <= 0 ? Infinity
+      : (this.cfg.camera.focal * this.cfg.camera.height) / drop;
+  }
+
+  /** The grass, so it can be drawn back over itself with a shear. */
+  liftGrass(src) {
+    const g = this.cfg.grass;
+    const { w, h } = this.cfg.art.sceneSize;
+    const y0 = Math.round(g.top * h);
+    const y1 = Math.round(g.bottom * h);
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = y1 - y0;
+    const cx = c.getContext('2d');
+    const out = cx.createImageData(c.width, c.height);
+    for (let j = 0; j < c.height; j++) {
+      for (let i = 0; i < w; i++) {
+        const s = ((y0 + j) * w + i) * 4;
+        const r = src.data[s], gg = src.data[s + 1], b = src.data[s + 2];
+        if (!(gg > r + g.greenBias && gg > b + g.greenBias * 2)) continue;
+        const o = (j * w + i) * 4;
+        out.data[o] = r;
+        out.data[o + 1] = gg;
+        out.data[o + 2] = b;
+        out.data[o + 3] = 255;
+      }
+    }
+    cx.putImageData(out, 0, 0);
+    return { canvas: c, y0, h: c.height };
+  }
+
+  /** Split the sky into what stays and what moves.
+
+      A wide blur of the sky band is the sky itself - the vertical ramp and the
+      sun's glow are both low frequency and survive it. Whatever stands proud
+      of that blur is cloud. Painting the blur back over the band erases the
+      baked clouds without touching the ramp, so the moving copy has clean sky
+      to travel across instead of ghosting over its own originals. */
+  liftClouds(src) {
+    const cfg = this.cfg.clouds;
+    const { w, h } = this.cfg.art.sceneSize;
+    const y0 = Math.round(cfg.top * h);
+    const bh = Math.round(cfg.bottom * h) - y0;
+
+    const blur = this.blurBand(src, y0, bh, cfg.blur.x, cfg.blur.y);
+
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = bh;
+    const cx = c.getContext('2d');
+    const out = cx.createImageData(w, bh);
+
+    const bare = document.createElement('canvas');
+    bare.width = w;
+    bare.height = bh;
+    const bx = bare.getContext('2d');
+    const flat = bx.createImageData(w, bh);
+
+    const fade = Math.max(1, Math.round(w * cfg.feather));
+    const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+    const sun = cfg.sun;
+
+    for (let j = 0; j < bh; j++) {
+      for (let i = 0; i < w; i++) {
+        const s = ((y0 + j) * w + i) * 4;
+        const o = (j * w + i) * 4;
+        const r = src.data[s], g = src.data[s + 1], b = src.data[s + 2];
+        const br = blur[o], bg = blur[o + 1], bb = blur[o + 2];
+
+        const inSun = i >= sun.x && i < sun.x + sun.w
+                   && y0 + j >= sun.y && y0 + j < sun.y + sun.h;
+        /* the sky that stays: the blur, with the sun disc put back sharp */
+        flat.data[o] = inSun ? r : br;
+        flat.data[o + 1] = inSun ? g : bg;
+        flat.data[o + 2] = inSun ? b : bb;
+        flat.data[o + 3] = 255;
+        if (inSun) continue;
+
+        if (Math.abs(r - br) + Math.abs(g - bg) + Math.abs(b - bb) < cfg.contrast * 3) continue;
+        /* dither the wrap seam out instead of fading it, so edges stay hard */
+        const edge = Math.min(i, w - 1 - i) / fade;
+        if (edge < 1 && BAYER[(i & 3) * 4 + (j & 3)] / 16 > edge) continue;
+        out.data[o] = r;
+        out.data[o + 1] = g;
+        out.data[o + 2] = b;
+        out.data[o + 3] = 255;
+      }
+    }
+    cx.putImageData(out, 0, 0);
+    bx.putImageData(flat, 0, 0);
+    return { canvas: c, bare, y0, h: bh };
+  }
+
+  /** Separable box blur over a horizontal band of the scene, via prefix sums. */
+  blurBand(src, y0, bh, rx, ry) {
+    const w = this.cfg.art.sceneSize.w;
+    const tmp = new Float32Array(w * bh * 3);
+    const outp = new Float32Array(w * bh * 3);
+    for (let j = 0; j < bh; j++) {
+      for (let k = 0; k < 3; k++) {
+        let sum = 0;
+        const row = (y0 + j) * w;
+        for (let i = -rx; i <= rx; i++) sum += src.data[(row + clamp(i, 0, w - 1)) * 4 + k];
+        for (let i = 0; i < w; i++) {
+          tmp[(j * w + i) * 3 + k] = sum / (2 * rx + 1);
+          sum += src.data[(row + clamp(i + rx + 1, 0, w - 1)) * 4 + k]
+               - src.data[(row + clamp(i - rx, 0, w - 1)) * 4 + k];
+        }
+      }
+    }
+    for (let i = 0; i < w; i++) {
+      for (let k = 0; k < 3; k++) {
+        let sum = 0;
+        for (let j = -ry; j <= ry; j++) sum += tmp[(clamp(j, 0, bh - 1) * w + i) * 3 + k];
+        for (let j = 0; j < bh; j++) {
+          outp[(j * w + i) * 3 + k] = sum / (2 * ry + 1);
+          sum += tmp[(clamp(j + ry + 1, 0, bh - 1) * w + i) * 3 + k]
+               - tmp[(clamp(j - ry, 0, bh - 1) * w + i) * 3 + k];
+        }
+      }
+    }
+    /* repack to RGBA stride so the caller can index it like the source */
+    const packed = new Float32Array(w * bh * 4);
+    for (let n = 0; n < w * bh; n++) {
+      packed[n * 4] = outp[n * 3];
+      packed[n * 4 + 1] = outp[n * 3 + 1];
+      packed[n * 4 + 2] = outp[n * 3 + 2];
+    }
+    return packed;
   }
 
   /** How wide the lap reads on screen, for a given circuit. */
@@ -450,41 +696,55 @@ class PixelBackground {
     const boost = td / (td - (vehicle.length / 2) * Math.abs(nose));
     const metresTall = vehicle.height * boost;
 
-    /* Ground points around the car, projected and then expanded by the frame's
-       boost so they keep pace with a sprite drawn larger than its centre depth
-       alone would give. */
-    const at = (along, across) => {
+    /* Ground points around the car.
+
+       Projecting them to absolute screen positions does not work: the sprite
+       is a drawing, and its wheels sit where the artist put them, not where
+       the maths says a 2.44 m wheelbase lands. So project the footprint to
+       offsets from the car's centre, then scale those offsets so the footprint
+       is exactly as wide as the sprite is drawn. Everything hung off the car -
+       shadow, wheels, spray - then lands inside the bodywork at any heading. */
+    const rel = (along, across) => {
       const p = this.project(
         xg + side * along + nose * across,
         d + nose * along - side * across
       );
-      return {
-        x: centre.x + (p.x - centre.x) * boost,
-        y: centre.y + (p.y - centre.y) * boost,
-        ppm: p.ppm * boost,
-      };
+      return { dx: p.x - centre.x, dy: p.y - centre.y, ppm: p.ppm };
     };
 
     const hl = vehicle.length / 2;
     const hw = vehicle.width / 2;
     const hb = vehicle.wheelbase / 2;
-    const corners = [[hl, hw], [hl, -hw], [-hl, -hw], [-hl, hw]]
-      .map(([a, c]) => at(a, c));
-    /* front pair first, then the driven rear pair */
-    const wheels = [[hb, hw], [hb, -hw], [-hb, hw], [-hb, -hw]]
-      .map(([a, c]) => at(a, c));
-    const axle = at(-hb, 0);
+    const cornerRel = [[hl, hw], [hl, -hw], [-hl, -hw], [-hl, hw]]
+      .map(([a, c]) => rel(a, c));
 
     const h = Math.round(metresTall * centre.ppm);
     const w = Math.round((frame.img.naturalWidth / frame.img.naturalHeight) * h);
-    /* stand the sprite on the nearest corner of its own footprint */
-    const groundY = Math.round(Math.max(...corners.map((c) => c.y)));
+    const spanX = Math.max(...cornerRel.map((c) => c.dx))
+                - Math.min(...cornerRel.map((c) => c.dx));
+    const k = spanX > 1 ? w / spanX : 1;
+
+    /* the sprite stands on the nearest corner of its own footprint */
+    const midX = Math.round(centre.x);
+    const deepest = Math.max(...cornerRel.map((c) => c.dy));
+    const x = Math.round(centre.x - w / 2);
+    const groundY = Math.round(centre.y + deepest * k);
+    const place = (r) => ({
+      x: midX + r.dx * k,
+      y: groundY - (deepest - r.dy) * k,
+      ppm: r.ppm * k,
+    });
+
+    const corners = cornerRel.map(place);
+    /* front pair first, then the driven rear pair */
+    const wheels = [[hb, hw], [hb, -hw], [-hb, hw], [-hb, -hw]]
+      .map(([a, c]) => place(rel(a, c)));
+    const axle = place(rel(-hb, 0));
 
     return {
-      xg, d, heading, travel, frame, corners, wheels, axle, boost,
-      ppm: centre.ppm,
-      x: Math.round(centre.x - w / 2),
-      w, h, groundY,
+      xg, d, heading, travel, frame, corners, wheels, axle,
+      ppm: centre.ppm * k,
+      x, w, h, groundY,
       top: groundY - h,
     };
   }
@@ -603,15 +863,13 @@ class PixelBackground {
     const car = this.carAt(time);
     const v = this.cfg.vehicle;
 
-    /* Throw the water back along the car's own travel direction, worked out
-       in metres and then projected, so it stays right at any heading. */
-    const nose = Math.cos(car.travel * RAD);
-    const side = -Math.sin(car.travel * RAD);
-    const behind = this.project(
-      car.xg - side * v.length * cfg.back,
-      car.d - nose * v.length * cfg.back
+    /* Throw the water back along the car's own axis, measured between points
+       that both went through the sprite-fitted mapping, so the plume stays on
+       the bodywork at any heading. */
+    const back = Math.atan2(
+      car.axle.y - car.wheels[0].y + (car.axle.y - car.wheels[1].y),
+      car.axle.x - car.wheels[0].x + (car.axle.x - car.wheels[1].x)
     );
-    const back = Math.atan2(behind.y - car.axle.y, behind.x - car.axle.x);
     const across = back + Math.PI / 2;
     const track = v.width * car.ppm;
 
@@ -666,6 +924,7 @@ class PixelBackground {
     const car = this.carAt(time);
     const bob = this.reduced.matches ? 0 : this.bobOffset(time, car);
 
+    this.drawClouds(time);
     this.drawShadow(car, bob);
     this.drawReflection(car, bob, time);
     this.drawShimmer(time);
@@ -678,6 +937,8 @@ class PixelBackground {
     this.drawCar(car, bob);
     this.drawWheels(car, bob, time);
     if (!sprayBehind) this.drawSpray(bob);
+    this.drawCones(car);
+    this.drawGrass(time);
     if (this.debug) this.drawDebug(car, bob);
   }
 
@@ -782,24 +1043,105 @@ class PixelBackground {
     }
   }
 
-  /** A blocky dark flicker at each driven wheel - reads as spin, stays hard. */
+  /** Put back any cone the car is actually behind. The pixels came out of the
+      scene, so this is invisible except where it covers the bodywork. */
+  drawCones(car) {
+    if (!this.cones) return;
+    const g = this.geo;
+    for (const cone of this.cones) {
+      if (car.d <= cone.depth) continue;      // the car is in front: leave it
+      this.ctx.drawImage(
+        cone.canvas,
+        Math.round(g.ox + (cone.box.x / this.cfg.art.sceneSize.w) * g.dw),
+        Math.round(g.oy + (cone.box.y / this.cfg.art.sceneSize.h) * g.dh),
+        Math.ceil((cone.box.w / this.cfg.art.sceneSize.w) * g.dw),
+        Math.ceil((cone.box.h / this.cfg.art.sceneSize.h) * g.dh)
+      );
+    }
+  }
+
+  /** Redraw the grass over itself, sheared - the blade tips move, the roots
+      do not, and the untouched original underneath fills any gap. */
+  drawGrass(time) {
+    const cfg = this.cfg.grass;
+    const layer = this.grassLayer;
+    if (!layer) return;
+    const g = this.geo;
+    const unit = g.unit;
+    const scale = g.dh / this.cfg.art.sceneSize.h;
+    const top = g.oy + layer.y0 * scale;
+    const height = layer.h * scale;
+    const band = Math.max(unit, Math.round(unit * 1.5));
+    const rows = Math.ceil(height / band);
+
+    for (let i = 0; i < rows; i++) {
+      const y = i * band;
+      /* tips sway, roots hold */
+      const lean = Math.pow(1 - y / height, 1.6);
+      const dx = Math.round(
+        (Math.sin(time * cfg.speed + i * cfg.ripple * 40)
+         + 0.4 * Math.sin(time * cfg.speed * 1.7 - i * cfg.ripple * 90))
+        * cfg.sway * lean * unit / 2
+      ) * 2;
+      if (dx === 0) continue;
+      const sy = (y / scale);
+      const sh = Math.min(band / scale, layer.h - sy);
+      if (sh <= 0) break;
+      this.ctx.drawImage(
+        layer.canvas, 0, sy, layer.canvas.width, sh,
+        g.ox + dx, Math.round(top + y), g.dw, Math.ceil(band)
+      );
+    }
+  }
+
+  /** Scroll the lifted cloud layer across the sky, twice over so the wrap has
+      something to hand off to. Slow enough to read as weather, not motion. */
+  drawClouds(time) {
+    const cfg = this.cfg.clouds;
+    const layer = this.cloudLayer;
+    if (!layer) return;
+    const g = this.geo;
+    const scale = g.dw / this.cfg.art.sceneSize.w;
+    const shift = ((time * cfg.drift * scale) % g.dw + g.dw) % g.dw;
+    const top = Math.round(g.oy + layer.y0 * (g.dh / this.cfg.art.sceneSize.h));
+    const height = Math.ceil(layer.h * (g.dh / this.cfg.art.sceneSize.h));
+    /* wipe the baked clouds, then lay the moving ones over the bare sky */
+    this.ctx.drawImage(layer.bare, g.ox, top, g.dw, height);
+    for (const off of [shift - g.dw, shift]) {
+      this.ctx.drawImage(layer.canvas, Math.round(g.ox + off), top, g.dw, height);
+    }
+  }
+
+  /** Blocky spokes sweeping each wheel. The phase is continuous in `time`,
+      so every frame differs - a wheel is never caught static. */
   drawWheels(car, bob, time) {
     const cfg = this.cfg.wheel;
     const ctx = this.ctx;
     const unit = this.geo.unit;
-    const beat = (time * cfg.rate) | 0;
+    /* a wheel seen end-on is a thin edge, side-on a full disc */
+    const squash = Math.max(0.22, Math.abs(Math.sin(car.heading * RAD)));
 
     ctx.fillStyle = cfg.colour;
-    for (const p of car.wheels.slice(2)) {   // the driven pair
-      const r = Math.max(unit, Math.round(0.33 * p.ppm));
-      for (let y = -r * 2; y < 0; y += unit) {
-        for (let x = -r; x < r; x += unit) {
-          if (hash2((x / unit) | 0, beat + ((y / unit) | 0) * 7) > 0.45) continue;
-          ctx.globalAlpha = stepAlpha(cfg.alpha, 4);
-          ctx.fillRect(this.snapX(p.x + x), this.snapY(p.y + bob + y), unit, unit);
+    ctx.globalAlpha = stepAlpha(cfg.alpha, 4);
+    car.wheels.forEach((p, i) => {
+      const r = Math.max(unit, Math.round(cfg.radius * p.ppm));
+      const rx = Math.max(unit * 0.6, r * squash);
+      const cx = p.x;
+      const cy = p.y + bob - r;                    // the hub sits a radius up
+      const turn = time * cfg.revs + (i < 2 ? cfg.lead : 0);
+      const step = Math.max(2, Math.round(unit * 0.5));
+      for (let y = -r; y < r; y += step) {
+        for (let x = -rx; x < rx; x += step) {
+          const nx = x / rx;
+          const ny = y / r;
+          if (nx * nx + ny * ny > 0.95) continue;
+          const ang = Math.atan2(ny, nx) / (Math.PI * 2);
+          const phase = ((ang * cfg.spokes + turn) % 1 + 1) % 1;
+          if (phase > cfg.duty) continue;
+          ctx.fillRect(Math.round(cx + x), Math.round(cy + y), step, step);
         }
       }
-    }
+    });
     ctx.globalAlpha = 1;
   }
 

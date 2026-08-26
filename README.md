@@ -144,7 +144,9 @@ stay glued to the scene at any window size:
 - `shimmer.*` - the streak's column, width, density and sway
 - `glints.*` - count, seed, blink period, duty cycle
 - `bob.pixels` / `bob.periodMs` - the idle bounce
-- `wheel.*` - spoke count, speed, darkness
+- `wheel.*` - spoke count, revolutions per second, darkness
+- `grass.*` / `clouds.*` - wind speed and how much the blades lean
+- `cones` - the boxes lifted out of the scene for depth sorting
 - `fps` - the loop cap
 
 ### Effects
@@ -164,10 +166,17 @@ blur, no glow, no `filter`.
   that would land on the car are skipped.
 - **Depth sorting** - the spray leaves the rear axle, so it is drawn behind the
   car when the car is coming toward you and in front when it is going away.
+  Cones painted into the scene are lifted back out and redrawn over the car
+  whenever the car is genuinely further away than they are (`cones`), so it
+  stops driving through them.
+- **Wind** - the grass is redrawn over itself with a shear, tips leaning and
+  roots holding; the clouds are split off the sky with a wide blur and scrolled
+  across it. Both layers come out of the artwork at load, so there are no extra
+  assets and the colours always match.
+- **Wheel spin** - blocky spokes sweeping all four wheels off a phase that is
+  continuous in time, so no frame ever repeats the one before it.
 - **Car bob** - one whole sprite-pixel up and down on a slow cycle, so the
   sprite's own pixel grid stays aligned.
-- **Wheel spin** - a blocky dark flicker at each driven wheel's projected
-  contact point, so it tracks the car at any heading.
 - **Contact shadow** - the car's 5.16 x 1.86 m footprint projected as a quad
   and rasterised onto the pixel grid, with a harder patch under each wheel.
   Being ground-space, it stays correct as the car turns.
