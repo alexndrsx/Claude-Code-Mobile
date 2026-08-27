@@ -1,0 +1,56 @@
+/* Animated pixel-art background layer.
+   Sits behind every bit of page content and never eats a click. */
+
+.pxbg {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  overflow: hidden;
+  background: #241a2e; /* letterbox colour, only visible for a frame before load */
+}
+
+/* Every raster layer is nearest-neighbour: no smoothing, ever.
+   The sky sits under the scene so the clouds can scroll behind the treeline
+   without the trees ever moving with them. */
+.pxbg__sky,
+.pxbg__scene {
+  position: absolute;
+  top: 0;
+  left: 0;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges; /* Firefox */
+  -ms-interpolation-mode: nearest-neighbor;
+  will-change: transform;
+}
+
+.pxbg__fx {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+
+/* Nothing has faded in yet - avoid a flash of the letterbox colour. */
+.pxbg:not(.is-ready) .pxbg__sky,
+.pxbg:not(.is-ready) .pxbg__scene,
+.pxbg:not(.is-ready) .pxbg__fx {
+  opacity: 0;
+}
+
+.pxbg.is-ready .pxbg__sky,
+.pxbg.is-ready .pxbg__scene,
+.pxbg.is-ready .pxbg__fx {
+  opacity: 1;
+  transition: opacity 220ms linear;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pxbg.is-ready .pxbg__sky,
+  .pxbg.is-ready .pxbg__scene,
+  .pxbg.is-ready .pxbg__fx {
+    transition: none;
+  }
+}

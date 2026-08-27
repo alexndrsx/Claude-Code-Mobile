@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Skid Pan</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="src/pixel-background.css">
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    background: #241a2e;
+    color: #f6efe6;
+    font: 16px/1.6 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Page content goes here, above the background layer. Anything in .page
+     paints over .pxbg (which sits at z-index: -1) with no extra work. */
+  .page { position: relative; min-height: 100%; }
+</style>
+</head>
+<body>
+  <div class="page"></div>
+
+  <script type="module">
+    import { mountPixelBackground } from './src/pixel-background.js';
+    window.__pxbg = mountPixelBackground();
+  </script>
+</body>
+</html>
