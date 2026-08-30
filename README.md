@@ -33,12 +33,19 @@ want to change it.
 - **Barcode scanning** (where the browser supports `BarcodeDetector`) as a
   search aid — barcodes don't uniquely identify castings, so there's always a
   manual path.
-- **AI photo identification** (optional) — photograph the card and
-  *Identify from photo* reads the model name, series, year, collector number,
-  colour and special-edition markings (TH/STH/Premium/…) and prefills the Add
-  form for you to confirm. Powered by Claude vision via a server-side API
-  route; enabled by setting `ANTHROPIC_API_KEY` (see below). Results prefill,
-  never auto-save, and only signed-in users can call the endpoint.
+- **Card scanning — free, on-device** — photograph the card and *Scan card*
+  reads the printed text with OCR running entirely in your browser
+  (Tesseract compiled to WebAssembly, self-hosted, works offline once
+  cached) and a rules-based parser extracts the model name, make, series,
+  series/mainline numbers, collector number and © year, prefilling the Add
+  form. No tokens, no API calls, no cost. The engine (~6 MB) downloads once
+  on first scan.
+- **AI photo identification** (optional) — the *AI identify* button uses
+  Claude vision via a server-side API route for the things OCR can't do:
+  loose cars with no card, angled/blurry shots, reading the car's colour,
+  and spotting TH/STH/Premium markings from the artwork. Enabled by setting
+  `ANTHROPIC_API_KEY` (see below); hidden otherwise. Results prefill, never
+  auto-save, and only signed-in users can call the endpoint.
 - **Statistics**, **CSV/JSON export**, **JSON restore with preview and
   duplicate detection**, storage-location management, dark/light theme.
 - **Offline-first** — the whole collection lives in IndexedDB on the device;

@@ -96,8 +96,13 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Hashed build assets: cache-first.
-  if (url.origin === self.location.origin && url.pathname.startsWith("/_next/static/")) {
+  // Hashed build assets + the OCR engine (large, effectively immutable):
+  // cache-first so card scanning works offline after the first use.
+  if (
+    url.origin === self.location.origin &&
+    (url.pathname.startsWith("/_next/static/") ||
+      url.pathname.startsWith("/ocr/"))
+  ) {
     event.respondWith(
       caches.match(request).then(
         (cached) =>

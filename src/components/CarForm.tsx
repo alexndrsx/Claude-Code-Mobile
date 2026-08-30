@@ -3,11 +3,13 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { parseMoney } from "@/lib/currency";
+import { parseCardText } from "@/lib/cardparse";
 import {
   identifyCardPhoto,
   identifyEnabled,
   type IdentifiedCard,
 } from "@/lib/identify";
+import { compressImage } from "@/lib/images";
 import { buildDoc, searchDocs, vehicleSearchText } from "@/lib/search";
 import { liveVehicles, ownershipFor } from "@/lib/store/selectors";
 import { useVault } from "@/lib/store/vault";
@@ -18,7 +20,13 @@ import {
   type Vehicle,
 } from "@/lib/types";
 import { OwnershipPill } from "./OwnershipPill";
-import { CameraIcon, ChevronDownIcon, SparkleIcon, XIcon } from "./ui/Icons";
+import {
+  CameraIcon,
+  ChevronDownIcon,
+  SearchIcon,
+  SparkleIcon,
+  XIcon,
+} from "./ui/Icons";
 import { useToast } from "./ui/Toast";
 
 interface FormState {
@@ -168,7 +176,10 @@ export function CarForm({
   const [saving, setSaving] = useState(false);
   const [aiEnabled, setAiEnabled] = useState(false);
   const [identifying, setIdentifying] = useState(false);
+  const [scanning, setScanning] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  // The single-file preview build can't serve the OCR assets or API routes.
+  const scanAvailable = !process.env.NEXT_PUBLIC_PREVIEW_BUILD;
 
   useEffect(() => {
     if (!isEdit) void identifyEnabled().then(setAiEnabled);
@@ -217,6 +228,36 @@ export function CarForm({
     });
     if (r.series_name || r.collector_number || r.mainline_number) {
       setShowDetails(true);
+    }
+  }
+
+  /** Free on-device path: OCR the card text, parse it with rules. */
+  async function handleScan() {
+    if (!photo || scanning) return;
+    setScanning(true);
+    try {
+      const { ocrImage } = await import("@/lib/ocr");
+      const { text } = await ocrImage(await compressImage(photo));
+      const result = parseCardText(text);
+      if (!result.model_name && !result.series_name && !result.mainline_number) {
+        toast(
+          aiEnabled
+            ? "Couldn't read the card — try AI identify or a straighter photo"
+            : "Couldn't read the card — try a straighter, closer photo",
+          "info",
+        );
+      } else {
+        applyIdentified(result);
+        toast(
+          result.model_name
+            ? `Read: ${result.model_name}`
+            : "Read some details — check them over",
+        );
+      }
+    } catch {
+      toast("Card scanning couldn't start on this device", "error");
+    } finally {
+      setScanning(false);
     }
   }
 
@@ -340,18 +381,35 @@ export function CarForm({
                 <XIcon size={18} />
               </button>
             </div>
-            {!isEdit && aiEnabled && (
-              <button
-                type="button"
-                onClick={handleIdentify}
-                disabled={identifying}
-                className="flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-accent/40 bg-accent-soft text-sm font-semibold text-accent disabled:opacity-60"
-              >
-                <span className={identifying ? "animate-pulse-soft" : ""}>
-                  <SparkleIcon size={17} />
-                </span>
-                {identifying ? "Reading the card…" : "Identify from photo"}
-              </button>
+            {!isEdit && (scanAvailable || aiEnabled) && (
+              <div className="flex gap-2">
+                {scanAvailable && (
+                  <button
+                    type="button"
+                    onClick={handleScan}
+                    disabled={scanning || identifying}
+                    className="flex h-12 flex-1 items-center justify-center gap-2 rounded-xl border border-border-strong bg-surface-2 text-sm font-semibold disabled:opacity-60"
+                  >
+                    <span className={scanning ? "animate-pulse-soft" : ""}>
+                      <SearchIcon size={16} />
+                    </span>
+                    {scanning ? "Reading card…" : "Scan card (free)"}
+                  </button>
+                )}
+                {aiEnabled && (
+                  <button
+                    type="button"
+                    onClick={handleIdentify}
+                    disabled={identifying || scanning}
+                    className="flex h-12 flex-1 items-center justify-center gap-2 rounded-xl border border-accent/40 bg-accent-soft text-sm font-semibold text-accent disabled:opacity-60"
+                  >
+                    <span className={identifying ? "animate-pulse-soft" : ""}>
+                      <SparkleIcon size={17} />
+                    </span>
+                    {identifying ? "Identifying…" : "AI identify"}
+                  </button>
+                )}
+              </div>
             )}
           </div>
         ) : (
