@@ -25,6 +25,7 @@ import {
   ChevronDownIcon,
   SearchIcon,
   SparkleIcon,
+  UploadIcon,
   XIcon,
 } from "./ui/Icons";
 import { useToast } from "./ui/Toast";
@@ -177,7 +178,8 @@ export function CarForm({
   const [aiEnabled, setAiEnabled] = useState(false);
   const [identifying, setIdentifying] = useState(false);
   const [scanning, setScanning] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const cameraInputRef = useRef<HTMLInputElement>(null);
+  const libraryInputRef = useRef<HTMLInputElement>(null);
   // The single-file preview build can't serve the OCR assets or API routes.
   const scanAvailable = !process.env.NEXT_PUBLIC_PREVIEW_BUILD;
 
@@ -351,13 +353,23 @@ export function CarForm({
 
   return (
     <form onSubmit={handleSubmit} className="space-y-5 px-4 pb-8 pt-4">
-      {/* Photo */}
+      {/* Photo. Two inputs: `capture` opens the camera directly, the plain
+          one opens the photo library / file picker. */}
       <div>
         <input
-          ref={fileInputRef}
+          ref={cameraInputRef}
           type="file"
           accept="image/*"
           capture="environment"
+          className="hidden"
+          aria-hidden="true"
+          tabIndex={-1}
+          onChange={(e) => handlePhoto(e.target.files?.[0] ?? null)}
+        />
+        <input
+          ref={libraryInputRef}
+          type="file"
+          accept="image/*"
           className="hidden"
           aria-hidden="true"
           tabIndex={-1}
@@ -414,16 +426,24 @@ export function CarForm({
           </div>
         ) : (
           !isEdit && (
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              className="flex h-28 w-full flex-col items-center justify-center gap-1.5 rounded-2xl border border-dashed border-border-strong bg-surface text-muted active:bg-surface-2"
-            >
-              <CameraIcon size={26} />
-              <span className="text-sm font-medium">
-                Take or choose a photo
-              </span>
-            </button>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => cameraInputRef.current?.click()}
+                className="flex h-24 flex-1 flex-col items-center justify-center gap-1.5 rounded-2xl border border-dashed border-border-strong bg-surface text-muted active:bg-surface-2"
+              >
+                <CameraIcon size={24} />
+                <span className="text-sm font-medium">Take photo</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => libraryInputRef.current?.click()}
+                className="flex h-24 flex-1 flex-col items-center justify-center gap-1.5 rounded-2xl border border-dashed border-border-strong bg-surface text-muted active:bg-surface-2"
+              >
+                <UploadIcon size={24} />
+                <span className="text-sm font-medium">Upload photo</span>
+              </button>
+            </div>
           )
         )}
       </div>

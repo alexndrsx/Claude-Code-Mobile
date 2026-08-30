@@ -10,6 +10,7 @@ import {
   ChevronRightIcon,
   StarIcon,
   TrashIcon,
+  UploadIcon,
 } from "./ui/Icons";
 import { ConfirmDialog } from "./ui/ConfirmDialog";
 import { useToast } from "./ui/Toast";
@@ -22,7 +23,8 @@ export function ImageManager({ vehicleId }: { vehicleId: string }) {
   const setPrimaryImage = useVault((s) => s.setPrimaryImage);
   const moveImage = useVault((s) => s.moveImage);
   const { toast } = useToast();
-  const fileRef = useRef<HTMLInputElement>(null);
+  const cameraRef = useRef<HTMLInputElement>(null);
+  const libraryRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
 
@@ -43,11 +45,25 @@ export function ImageManager({ vehicleId }: { vehicleId: string }) {
 
   return (
     <div className="space-y-3">
+      {/* `capture` opens the camera directly; the plain input opens the
+          photo library / file picker. */}
       <input
-        ref={fileRef}
+        ref={cameraRef}
         type="file"
         accept="image/*"
         capture="environment"
+        className="hidden"
+        aria-hidden="true"
+        tabIndex={-1}
+        onChange={(e) => {
+          void handleFiles(e.target.files);
+          e.target.value = "";
+        }}
+      />
+      <input
+        ref={libraryRef}
+        type="file"
+        accept="image/*"
         multiple
         className="hidden"
         aria-hidden="true"
@@ -111,13 +127,24 @@ export function ImageManager({ vehicleId }: { vehicleId: string }) {
         ))}
         <button
           type="button"
-          onClick={() => fileRef.current?.click()}
+          onClick={() => cameraRef.current?.click()}
           disabled={uploading}
           className="flex aspect-square flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-border-strong bg-surface text-muted active:bg-surface-2 disabled:opacity-50"
         >
           <CameraIcon size={22} />
           <span className="text-xs font-medium">
-            {uploading ? "Adding…" : "Add photo"}
+            {uploading ? "Adding…" : "Camera"}
+          </span>
+        </button>
+        <button
+          type="button"
+          onClick={() => libraryRef.current?.click()}
+          disabled={uploading}
+          className="flex aspect-square flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-border-strong bg-surface text-muted active:bg-surface-2 disabled:opacity-50"
+        >
+          <UploadIcon size={22} />
+          <span className="text-xs font-medium">
+            {uploading ? "Adding…" : "Upload"}
           </span>
         </button>
       </div>
