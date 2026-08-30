@@ -44,6 +44,7 @@ export function mergeScans(
     mainline_number: first.mainline_number ?? second.mainline_number,
     colour: first.colour ?? second.colour,
     category: first.category ?? second.category,
+    reference_image: first.reference_image ?? second.reference_image,
     flags: { ...second.flags, ...first.flags },
     confidence:
       CONFIDENCE_RANK[first.confidence] >= CONFIDENCE_RANK[second.confidence]

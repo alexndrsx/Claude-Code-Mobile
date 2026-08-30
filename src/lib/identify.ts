@@ -20,6 +20,8 @@ export interface IdentifiedCard {
   colour: string | null;
   category: string | null;
   flags: Partial<Record<SpecialFlag, boolean>>;
+  /** Catalog reference photo, when a release was matched. */
+  reference_image?: string | null;
   confidence: "high" | "medium" | "low";
 }
 

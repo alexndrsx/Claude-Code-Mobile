@@ -27,6 +27,8 @@ export interface CatalogRelease {
   colour: string | null;
   category: string | null;
   premium: boolean;
+  /** Reference photo URL (populated by scripts/build-catalog.mjs). */
+  image_url: string | null;
   /** Where this row came from ("starter", "hotwheels.fandom.com", …) */
   source: string;
 }
@@ -52,9 +54,9 @@ function catalogDocs(): Promise<SearchDoc<CatalogRelease>[]> {
 /** Fuzzy-match catalog releases for a typed/scanned name. */
 export async function searchCatalog(
   query: string,
-  limit = 3,
+  limit = 12,
 ): Promise<CatalogRelease[]> {
-  if (query.trim().length < 4) return [];
+  if (query.trim().length < 3) return [];
   const docs = await catalogDocs();
   return searchDocs(docs, query, limit);
 }
@@ -72,8 +74,39 @@ export function releaseToIdentified(r: CatalogRelease): IdentifiedCard {
     colour: r.colour,
     category: r.category,
     flags: r.premium ? { is_premium: true } : { is_mainline: true },
+    reference_image: r.image_url,
     confidence: "high",
   };
+}
+
+/**
+ * Collapse raw matches into dropdown rows: one row per casting name. A row
+ * with a single release carries it for a one-tap full fill; a multi-release
+ * casting drills down (selecting it re-queries with the full name).
+ */
+export interface CatalogGroup {
+  name: string;
+  count: number;
+  sample: CatalogRelease;
+  release: CatalogRelease | null;
+}
+
+export function groupCatalogMatches(
+  matches: CatalogRelease[],
+  limit = 6,
+): CatalogGroup[] {
+  const groups = new Map<string, CatalogRelease[]>();
+  for (const m of matches) {
+    const list = groups.get(m.name);
+    if (list) list.push(m);
+    else groups.set(m.name, [m]);
+  }
+  return [...groups.entries()].slice(0, limit).map(([name, list]) => ({
+    name,
+    count: list.length,
+    sample: list[0],
+    release: list.length === 1 ? list[0] : null,
+  }));
 }
 
 /**
@@ -109,6 +142,7 @@ export async function enrichFromCatalog(
     collector_number: scan.collector_number ?? m.collector_number,
     colour: scan.colour ?? m.colour,
     category: scan.category ?? m.category,
+    reference_image: scan.reference_image ?? m.image_url,
     flags: {
       ...(m.premium ? { is_premium: true } : { is_mainline: true }),
       ...scan.flags,

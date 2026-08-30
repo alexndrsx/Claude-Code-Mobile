@@ -56,13 +56,16 @@ function parseTables(wikitext) {
   for (const m of wikitext.match(re) ?? []) {
     const rows = [];
     for (const rawRow of m.split(/\n\|-/).slice(1)) {
+      const files = [...rawRow.matchAll(/\[\[(?:File|Image):([^|\]]+)/gi)].map(
+        (f) => f[1].trim(),
+      );
       const cells = rawRow
         .split(/\n[|!]|\|\||!!/)
         .map((c) => c.replace(/^[-+}\s]*/, ""))
         .map((c) => c.replace(/^[^|]*\|(?![|])/, "")) // strip cell attributes
         .map(stripWiki)
         .filter((c, i, arr) => !(i === arr.length - 1 && c === "}"));
-      if (cells.length > 1) rows.push(cells);
+      if (cells.length > 1) rows.push(Object.assign(cells, { files }));
     }
     if (rows.length > 0) tables.push(rows);
   }
@@ -117,6 +120,7 @@ function releasesFrom(title, casting, wikitext) {
       const premium = PREMIUM_HINTS.some((h) =>
         series.toLowerCase().includes(h),
       );
+      const photo = row.files?.[0];
       releases.push({
         name: casting.name ?? title,
         make: casting.make ?? null,
@@ -128,6 +132,9 @@ function releasesFrom(title, casting, wikitext) {
         collector_number: collector ?? null,
         colour: colour || null,
         premium,
+        image_url: photo
+          ? `https://hotwheels.fandom.com/wiki/Special:FilePath/${encodeURIComponent(photo)}`
+          : null,
         source: "hotwheels.fandom.com",
       });
     }

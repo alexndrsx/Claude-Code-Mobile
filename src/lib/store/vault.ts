@@ -75,6 +75,8 @@ interface VaultState {
   deleteItem: (id: string) => void;
 
   addImage: (vehicleId: string, file: File | Blob) => Promise<VehicleImage>;
+  /** Attach a remote reference photo (e.g. from the release catalog). */
+  addImageFromUrl: (vehicleId: string, url: string) => VehicleImage;
   deleteImage: (id: string) => void;
   setPrimaryImage: (id: string) => void;
   moveImage: (id: string, direction: -1 | 1) => void;
@@ -440,6 +442,26 @@ export const useVault = create<VaultState>((set, get) => {
       });
       set({ pendingCount: outbox.length });
       schedulePersist(get);
+      return image;
+    },
+
+    addImageFromUrl: (vehicleId, url) => {
+      const existing = get().data.vehicle_images.filter(
+        (i) => i.vehicle_id === vehicleId,
+      );
+      const image: VehicleImage = {
+        id: newId(),
+        user_id: get().user?.id ?? null,
+        vehicle_id: vehicleId,
+        storage_path: null,
+        image_url: url,
+        local_blob_key: null,
+        sort_order: existing.length,
+        is_primary: existing.length === 0,
+        is_sample: false,
+        created_at: nowISO(),
+      };
+      mutate("vehicle_images", "upsert", image);
       return image;
     },
 

@@ -3,8 +3,10 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  groupCatalogMatches,
   releaseToIdentified,
   searchCatalog,
+  type CatalogGroup,
   type CatalogRelease,
 } from "@/lib/catalog";
 import { parseMoney } from "@/lib/currency";
@@ -26,6 +28,7 @@ import {
 import { OwnershipPill } from "./OwnershipPill";
 import {
   CameraIcon,
+  CarIcon,
   ChevronDownIcon,
   SearchIcon,
   SparkleIcon,
@@ -194,23 +197,35 @@ export function CarForm({
     if (!isEdit) void identifyEnabled().then(setAiEnabled);
   }, [isEdit]);
 
-  // Release-catalog matches for the typed/scanned name — one tap fills the
-  // full release details.
-  const [catalogMatches, setCatalogMatches] = useState<CatalogRelease[]>([]);
+  // Catalog autocomplete on the model name: "nissan s" → Skylines, Silvias…
+  // One row per casting; a single-release row fills everything, a
+  // multi-release casting fills the name and drills into its releases.
+  const [catalogGroups, setCatalogGroups] = useState<CatalogGroup[]>([]);
+  const [nameFocused, setNameFocused] = useState(false);
+  const [appliedName, setAppliedName] = useState<string | null>(null);
+  // Reference photo from an applied catalog release (used if no own photo).
+  const [catalogImageUrl, setCatalogImageUrl] = useState<string | null>(null);
+
   useEffect(() => {
     if (isEdit) return;
     const name = form.model_name.trim();
-    if (name.length < 4) {
-      setCatalogMatches([]);
+    if (name.length < 3) {
+      setCatalogGroups([]);
       return;
     }
     const timer = setTimeout(() => {
-      void searchCatalog(
-        [name, form.release_year].filter(Boolean).join(" "),
-      ).then(setCatalogMatches);
-    }, 250);
+      void searchCatalog(name).then((matches) =>
+        setCatalogGroups(groupCatalogMatches(matches)),
+      );
+    }, 200);
     return () => clearTimeout(timer);
-  }, [form.model_name, form.release_year, isEdit]);
+  }, [form.model_name, isEdit]);
+
+  const dropdownOpen =
+    !isEdit &&
+    nameFocused &&
+    catalogGroups.length > 0 &&
+    form.model_name.trim() !== appliedName;
 
   function applyCatalog(r: CatalogRelease) {
     const id = releaseToIdentified(r);
@@ -228,7 +243,24 @@ export function CarForm({
       flags: { ...f.flags, ...id.flags },
     }));
     if (id.series_name || id.series_number) setShowDetails(true);
+    if (r.image_url && !photo) setCatalogImageUrl(r.image_url);
+    setAppliedName(r.name);
     toast(`Filled from catalog: ${r.name}`);
+  }
+
+  function selectCatalogGroup(g: CatalogGroup) {
+    if (g.release) {
+      applyCatalog(g.release);
+    } else {
+      // Drill down: fill the name; the dropdown re-queries and now lists
+      // this casting's individual releases.
+      setForm((f) => ({
+        ...f,
+        model_name: g.name,
+        manufacturer: f.manufacturer.trim() ? f.manufacturer : (g.sample.make ?? ""),
+        category: f.category.trim() ? f.category : (g.sample.category ?? ""),
+      }));
+    }
   }
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) =>
@@ -249,6 +281,7 @@ export function CarForm({
 
   function handlePhoto(file: File | null) {
     setPhoto(file);
+    if (file) setCatalogImageUrl(null);
     if (photoPreview) URL.revokeObjectURL(photoPreview);
     setPhotoPreview(file ? URL.createObjectURL(file) : null);
     // Scan automatically so a photo prefills details without an extra tap.
@@ -397,6 +430,9 @@ export function CarForm({
         toast("Added to collection");
       }
       if (photo) await store.addImage(vehicleId, photo);
+      else if (!isEdit && catalogImageUrl) {
+        store.addImageFromUrl(vehicleId, catalogImageUrl);
+      }
       if (onDone) onDone(vehicleId);
       else router.replace(`/car/${vehicleId}`);
     } finally {
@@ -486,6 +522,30 @@ export function CarForm({
                 </p>
               ))}
           </div>
+        ) : catalogImageUrl && !isEdit ? (
+          <div className="space-y-2">
+            <div className="relative overflow-hidden rounded-2xl bg-surface">
+              {/* eslint-disable-next-line @next/next/no-img-element -- external catalog reference photo */}
+              <img
+                src={catalogImageUrl}
+                alt="Catalog reference photo"
+                className="aspect-[4/3] w-full object-contain"
+                onError={() => setCatalogImageUrl(null)}
+              />
+              <button
+                type="button"
+                aria-label="Remove reference photo"
+                onClick={() => setCatalogImageUrl(null)}
+                className="absolute right-2 top-2 flex h-9 w-9 items-center justify-center rounded-full bg-black/70 text-white"
+              >
+                <XIcon size={18} />
+              </button>
+            </div>
+            <p className="text-xs text-faint">
+              Reference photo from the release catalog — take or upload your
+              own to replace it.
+            </p>
+          </div>
         ) : (
           !isEdit && (
             <div className="flex gap-2">
@@ -510,16 +570,101 @@ export function CarForm({
         )}
       </div>
 
-      <TextField
-        label="Model name"
-        value={form.model_name}
-        onChange={(v) => {
-          set("model_name", v);
-          setDismissedMatch(false);
-        }}
-        placeholder="e.g. Nissan Skyline GT-R (R34)"
-        required
-      />
+      {/* Model name with catalog autocomplete */}
+      <div className="relative">
+        <label className="block">
+          <span className="mb-1 block text-xs font-medium text-muted">
+            Model name <span className="text-accent">*</span>
+          </span>
+          <input
+            type="text"
+            value={form.model_name}
+            required
+            role="combobox"
+            aria-expanded={dropdownOpen}
+            aria-autocomplete="list"
+            onChange={(e) => {
+              set("model_name", e.target.value);
+              setDismissedMatch(false);
+              setAppliedName(null);
+            }}
+            onFocus={() => setNameFocused(true)}
+            onBlur={() => setTimeout(() => setNameFocused(false), 150)}
+            placeholder="e.g. Nissan Skyline GT-R (R34)"
+            className="h-12 w-full rounded-xl border border-border-base bg-surface-2 px-3.5 text-foreground placeholder:text-faint focus:border-accent focus:outline-none"
+          />
+        </label>
+        {dropdownOpen && (
+          <ul
+            role="listbox"
+            aria-label="Catalog suggestions"
+            className="absolute inset-x-0 top-full z-30 mt-1 max-h-72 overflow-y-auto rounded-xl border border-border-strong bg-surface-2 shadow-xl shadow-black/40"
+          >
+            {catalogGroups.map((g) => (
+              <li key={`${g.name}-${g.release?.year ?? "all"}`}>
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={false}
+                  onPointerDown={(e) => {
+                    e.preventDefault();
+                    selectCatalogGroup(g);
+                  }}
+                  className="flex w-full items-center gap-3 border-b border-border-base px-3 py-2.5 text-left last:border-b-0 active:bg-surface-3"
+                >
+                  {g.sample.image_url ? (
+                    // eslint-disable-next-line @next/next/no-img-element -- external catalog thumbnail
+                    <img
+                      src={g.sample.image_url}
+                      alt=""
+                      loading="lazy"
+                      className="h-10 w-10 shrink-0 rounded-lg bg-surface-3 object-cover"
+                      onError={(e) => {
+                        (e.target as HTMLImageElement).style.visibility =
+                          "hidden";
+                      }}
+                    />
+                  ) : (
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-surface-3 text-faint">
+                      <CarIcon size={20} />
+                    </span>
+                  )}
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-semibold">
+                      {g.name}
+                    </span>
+                    <span className="block truncate text-xs text-muted">
+                      {g.release
+                        ? [
+                            g.release.year,
+                            g.release.series &&
+                              `${g.release.series}${g.release.series_number ? ` ${g.release.series_number}` : ""}`,
+                            g.release.colour,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ") ||
+                          [g.release.make, g.release.category]
+                            .filter(Boolean)
+                            .join(" · ")
+                        : [
+                            `${g.count} releases`,
+                            g.sample.make ?? g.sample.category,
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
+                    </span>
+                  </span>
+                  {g.release && (
+                    <span className="shrink-0 rounded-lg bg-accent-soft px-2.5 py-1 text-xs font-semibold text-accent">
+                      Fill
+                    </span>
+                  )}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
 
       {possibleMatch && (
         <div className="rounded-2xl border border-warning/40 bg-warning-soft p-4">
@@ -562,44 +707,6 @@ export function CarForm({
             >
               Different variation
             </button>
-          </div>
-        </div>
-      )}
-
-      {catalogMatches.length > 0 && (
-        <div className="rounded-2xl border border-border-base bg-surface p-3">
-          <p className="px-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-faint">
-            Release catalog
-          </p>
-          <div className="mt-1 divide-y divide-border-base">
-            {catalogMatches.map((r, i) => (
-              <div
-                key={`${r.name}-${r.year}-${r.series}-${i}`}
-                className="flex items-center justify-between gap-3 py-2.5"
-              >
-                <div className="min-w-0 px-1">
-                  <p className="truncate text-sm font-semibold">{r.name}</p>
-                  <p className="truncate text-xs text-muted">
-                    {[
-                      r.year,
-                      r.series &&
-                        `${r.series}${r.series_number ? ` ${r.series_number}` : ""}`,
-                      r.mainline_number,
-                      r.colour,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ") || [r.make, r.category].filter(Boolean).join(" · ")}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => applyCatalog(r)}
-                  className="h-10 shrink-0 rounded-xl bg-accent-soft px-3.5 text-sm font-semibold text-accent"
-                >
-                  Fill
-                </button>
-              </div>
-            ))}
           </div>
         </div>
       )}

@@ -27,6 +27,7 @@ const c = (
   collector_number: null,
   colour: null,
   premium: false,
+  image_url: null,
   source: "starter",
   ...extra,
 });
