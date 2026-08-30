@@ -64,22 +64,22 @@ const js = result.outputFiles[0].text.replace(/<\/script/gi, "<\\/script");
 // 3. Embed the on-device OCR engine so card scanning works even in the
 //    single-file build: worker + single-file WASM core + language model.
 //    lib/ocr.ts assembles these into a blob worker at runtime.
-const escapeScript = (s) => s.replace(/<\/script/gi, "<\\/script");
+// Everything ships base64 so the page body contains no code-like patterns
+// from the embedded engine; lib/ocr.ts decodes at runtime.
+const b64 = (p) => readFileSync(p).toString("base64");
 const ocrBundle = {
-  worker: readFileSync(
+  workerB64: b64(
     join(root, "node_modules", "tesseract.js", "dist", "worker.min.js"),
-    "utf8",
   ),
-  core: readFileSync(
+  coreB64: b64(
     join(
       root,
       "node_modules",
       "tesseract.js-core",
       "tesseract-core-simd-lstm.wasm.js",
     ),
-    "utf8",
   ),
-  langB64: readFileSync(
+  langB64: b64(
     join(
       root,
       "node_modules",
@@ -88,11 +88,9 @@ const ocrBundle = {
       "4.0.0_best_int",
       "eng.traineddata.gz",
     ),
-  ).toString("base64"),
+  ),
 };
-const ocrScript = escapeScript(
-  `window.__HWV_OCR__=${JSON.stringify(ocrBundle)};`,
-);
+const ocrScript = `window.__HWV_OCR__=${JSON.stringify(ocrBundle)};`;
 
 // 4. Assemble the single HTML file.
 const html = `<meta charset="utf-8">

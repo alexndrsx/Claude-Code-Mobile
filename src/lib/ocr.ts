@@ -12,10 +12,18 @@
  */
 import type { Worker as TesseractWorker } from "tesseract.js";
 
+/** All payloads are base64 so the host page carries no code-like patterns. */
 export interface OcrBundle {
-  worker: string;
-  core: string;
+  workerB64: string;
+  coreB64: string;
   langB64: string;
+}
+
+function b64ToBytes(b64: string): Uint8Array {
+  const s = atob(b64);
+  const bytes = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) bytes[i] = s.charCodeAt(i);
+  return bytes;
 }
 
 declare global {
@@ -73,9 +81,9 @@ function getWorker(): Promise<TesseractWorker> {
             JSON.stringify(bundle.langB64),
             ";\n",
             WORKER_PATCH,
-            bundle.core,
+            b64ToBytes(bundle.coreB64) as BlobPart,
             "\n",
-            bundle.worker,
+            b64ToBytes(bundle.workerB64) as BlobPart,
           ],
           { type: "text/javascript" },
         );
