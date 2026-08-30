@@ -40,6 +40,18 @@ want to change it.
   series/mainline numbers, collector number and © year, prefilling the Add
   form. No tokens, no API calls, no cost. The engine (~6 MB) downloads once
   on first scan.
+- **Release catalog** — a bundled reference database of Hot Wheels releases.
+  Type or scan a name and matching releases appear with a one-tap **Fill**
+  that completes the series, year, numbers and colour; the scanner also
+  auto-fills its gaps from the catalog when exactly one release matches.
+  The starter set covers ~90 popular castings (release-level detail only
+  where verified). To build the full catalog, run
+  `node scripts/build-catalog.mjs` on a normal internet connection — it
+  pulls each casting's release table from the
+  [Hot Wheels Wiki](https://hotwheels.fandom.com) via its MediaWiki API
+  (content CC-BY-SA, by the wiki's contributors) for the castings listed in
+  `scripts/catalog-castings.json` (add your own favourites there), then
+  commit the regenerated `src/lib/catalog/data.ts`.
 - **AI photo identification** (optional) — the *AI identify* button uses
   Claude vision via a server-side API route for the things OCR can't do:
   loose cars with no card, angled/blurry shots, reading the car's colour,

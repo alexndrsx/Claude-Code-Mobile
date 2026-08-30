@@ -2,6 +2,11 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  releaseToIdentified,
+  searchCatalog,
+  type CatalogRelease,
+} from "@/lib/catalog";
 import { parseMoney } from "@/lib/currency";
 import {
   identifyCardPhoto,
@@ -188,6 +193,43 @@ export function CarForm({
   useEffect(() => {
     if (!isEdit) void identifyEnabled().then(setAiEnabled);
   }, [isEdit]);
+
+  // Release-catalog matches for the typed/scanned name — one tap fills the
+  // full release details.
+  const [catalogMatches, setCatalogMatches] = useState<CatalogRelease[]>([]);
+  useEffect(() => {
+    if (isEdit) return;
+    const name = form.model_name.trim();
+    if (name.length < 4) {
+      setCatalogMatches([]);
+      return;
+    }
+    const timer = setTimeout(() => {
+      void searchCatalog(
+        [name, form.release_year].filter(Boolean).join(" "),
+      ).then(setCatalogMatches);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [form.model_name, form.release_year, isEdit]);
+
+  function applyCatalog(r: CatalogRelease) {
+    const id = releaseToIdentified(r);
+    setForm((f) => ({
+      ...f,
+      model_name: id.model_name ?? f.model_name,
+      manufacturer: id.manufacturer ?? f.manufacturer,
+      release_year: id.release_year?.toString() ?? f.release_year,
+      series_name: id.series_name ?? f.series_name,
+      collector_number: id.collector_number ?? f.collector_number,
+      series_number: id.series_number ?? f.series_number,
+      mainline_number: id.mainline_number ?? f.mainline_number,
+      colour: id.colour ?? f.colour,
+      category: id.category ?? f.category,
+      flags: { ...f.flags, ...id.flags },
+    }));
+    if (id.series_name || id.series_number) setShowDetails(true);
+    toast(`Filled from catalog: ${r.name}`);
+  }
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) =>
     setForm((f) => ({ ...f, [key]: value }));
@@ -520,6 +562,44 @@ export function CarForm({
             >
               Different variation
             </button>
+          </div>
+        </div>
+      )}
+
+      {catalogMatches.length > 0 && (
+        <div className="rounded-2xl border border-border-base bg-surface p-3">
+          <p className="px-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-faint">
+            Release catalog
+          </p>
+          <div className="mt-1 divide-y divide-border-base">
+            {catalogMatches.map((r, i) => (
+              <div
+                key={`${r.name}-${r.year}-${r.series}-${i}`}
+                className="flex items-center justify-between gap-3 py-2.5"
+              >
+                <div className="min-w-0 px-1">
+                  <p className="truncate text-sm font-semibold">{r.name}</p>
+                  <p className="truncate text-xs text-muted">
+                    {[
+                      r.year,
+                      r.series &&
+                        `${r.series}${r.series_number ? ` ${r.series_number}` : ""}`,
+                      r.mainline_number,
+                      r.colour,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ") || [r.make, r.category].filter(Boolean).join(" · ")}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => applyCatalog(r)}
+                  className="h-10 shrink-0 rounded-xl bg-accent-soft px-3.5 text-sm font-semibold text-accent"
+                >
+                  Fill
+                </button>
+              </div>
+            ))}
           </div>
         </div>
       )}

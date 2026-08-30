@@ -1,0 +1,117 @@
+import type { IdentifiedCard } from "../identify";
+import { buildDoc, searchDocs, type SearchDoc } from "../search";
+
+/**
+ * Local Hot Wheels release catalog: a bundled reference database matched
+ * against whatever the user typed or the scanner read, so one tap prefills
+ * the full release details. Works offline, costs nothing.
+ *
+ * The starter dataset lives in ./data.ts. Regenerate/extend it with
+ * `node scripts/build-catalog.mjs` (pulls from the Hot Wheels Wiki's
+ * MediaWiki API — run it on a normal internet connection). The provider
+ * shape is deliberately simple so a hosted source can replace the local
+ * file later without touching the UI.
+ */
+
+export interface CatalogRelease {
+  /** Casting name, e.g. "Nissan Silvia (S13)" */
+  name: string;
+  make: string | null;
+  year: number | null;
+  series: string | null;
+  /** e.g. "7/10" */
+  series_number: string | null;
+  /** e.g. "111/250" */
+  mainline_number: string | null;
+  collector_number: string | null;
+  colour: string | null;
+  category: string | null;
+  premium: boolean;
+  /** Where this row came from ("starter", "hotwheels.fandom.com", …) */
+  source: string;
+}
+
+let docsPromise: Promise<SearchDoc<CatalogRelease>[]> | null = null;
+
+function catalogDocs(): Promise<SearchDoc<CatalogRelease>[]> {
+  if (!docsPromise) {
+    docsPromise = import("./data").then(({ CATALOG }) =>
+      CATALOG.map((r) =>
+        buildDoc(
+          r,
+          [r.name, r.make, r.series, r.year?.toString(), r.colour]
+            .filter(Boolean)
+            .join(" "),
+        ),
+      ),
+    );
+  }
+  return docsPromise;
+}
+
+/** Fuzzy-match catalog releases for a typed/scanned name. */
+export async function searchCatalog(
+  query: string,
+  limit = 3,
+): Promise<CatalogRelease[]> {
+  if (query.trim().length < 4) return [];
+  const docs = await catalogDocs();
+  return searchDocs(docs, query, limit);
+}
+
+/** Map a catalog release onto the prefill shape the Add form consumes. */
+export function releaseToIdentified(r: CatalogRelease): IdentifiedCard {
+  return {
+    model_name: r.name,
+    manufacturer: r.make,
+    release_year: r.year,
+    series_name: r.series,
+    collector_number: r.collector_number,
+    series_number: r.series_number,
+    mainline_number: r.mainline_number,
+    colour: r.colour,
+    category: r.category,
+    flags: r.premium ? { is_premium: true } : { is_mainline: true },
+    confidence: "high",
+  };
+}
+
+/**
+ * Enrich a scan result from the catalog: when the scan identifies the car
+ * well enough to match exactly one release (name + year/series agreeing),
+ * fill the fields the scan missed. Never overwrites what the scan read.
+ */
+export async function enrichFromCatalog(
+  scan: IdentifiedCard,
+): Promise<IdentifiedCard> {
+  if (!scan.model_name) return scan;
+  const query = [scan.model_name, scan.release_year, scan.series_name]
+    .filter(Boolean)
+    .join(" ");
+  const matches = await searchCatalog(query, 2);
+  if (matches.length === 0) return scan;
+  // Require agreement on the details the scan did read.
+  const compatible = matches.filter(
+    (m) =>
+      (!scan.release_year || !m.year || m.year === scan.release_year) &&
+      (!scan.series_name || !m.series || m.series === scan.series_name),
+  );
+  if (compatible.length !== 1) return scan;
+  const m = compatible[0];
+  return {
+    ...scan,
+    model_name: scan.model_name ?? m.name,
+    manufacturer: scan.manufacturer ?? m.make,
+    release_year: scan.release_year ?? m.year,
+    series_name: scan.series_name ?? m.series,
+    series_number: scan.series_number ?? m.series_number,
+    mainline_number: scan.mainline_number ?? m.mainline_number,
+    collector_number: scan.collector_number ?? m.collector_number,
+    colour: scan.colour ?? m.colour,
+    category: scan.category ?? m.category,
+    flags: {
+      ...(m.premium ? { is_premium: true } : { is_mainline: true }),
+      ...scan.flags,
+    },
+  };
+}

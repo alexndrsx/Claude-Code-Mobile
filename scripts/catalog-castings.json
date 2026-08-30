@@ -1,0 +1,447 @@
+[
+  {
+    "name": "Nissan Silvia (S13)",
+    "make": "Nissan",
+    "category": "JDM"
+  },
+  {
+    "name": "Nissan Skyline GT-R (BNR32)",
+    "make": "Nissan",
+    "category": "JDM"
+  },
+  {
+    "name": "Nissan Skyline GT-R (R33)",
+    "make": "Nissan",
+    "category": "JDM"
+  },
+  {
+    "name": "Nissan Skyline GT-R (BNR34)",
+    "make": "Nissan",
+    "category": "JDM"
+  },
+  {
+    "name": "Nissan Skyline 2000 GT-R (Hakosuka)",
+    "make": "Nissan",
+    "category": "JDM"
+  },
+  {
+    "name": "Nissan Skyline H/T 2000GT-X",
+    "make": "Nissan",
+    "category": "JDM"
+  },
+  {
+    "name": "Nissan Silvia (S14)",
+    "make": "Nissan",
+    "category": "JDM"
+  },
+  {
+    "name": "Nissan Silvia (S15)",
+    "make": "Nissan",
+    "category": "JDM"
+  },
+  {
+    "name": "Nissan 180SX Type X",
+    "make": "Nissan",
+    "category": "JDM"
+  },
+  {
+    "name": "Nissan Fairlady Z",
+    "make": "Nissan",
+    "category": "JDM"
+  },
+  {
+    "name": "Nissan 300ZX Twin Turbo",
+    "make": "Nissan",
+    "category": "JDM"
+  },
+  {
+    "name": "Nissan 350Z",
+    "make": "Nissan",
+    "category": "JDM"
+  },
+  {
+    "name": "Nissan GT-R (R35)",
+    "make": "Nissan",
+    "category": "JDM"
+  },
+  {
+    "name": "Datsun 240Z",
+    "make": "Datsun",
+    "category": "JDM"
+  },
+  {
+    "name": "Datsun 510",
+    "make": "Datsun",
+    "category": "JDM"
+  },
+  {
+    "name": "Datsun Bluebird 510 Wagon",
+    "make": "Datsun",
+    "category": "JDM"
+  },
+  {
+    "name": "Toyota AE86 Sprinter Trueno",
+    "make": "Toyota",
+    "category": "JDM"
+  },
+  {
+    "name": "Toyota AE-86 Corolla",
+    "make": "Toyota",
+    "category": "JDM"
+  },
+  {
+    "name": "Toyota Supra",
+    "make": "Toyota",
+    "category": "JDM"
+  },
+  {
+    "name": "'20 Toyota GR Supra",
+    "make": "Toyota",
+    "category": "JDM"
+  },
+  {
+    "name": "Toyota 2000GT",
+    "make": "Toyota",
+    "category": "JDM"
+  },
+  {
+    "name": "'87 Toyota Pickup",
+    "make": "Toyota",
+    "category": "Truck"
+  },
+  {
+    "name": "Toyota Land Cruiser FJ40",
+    "make": "Toyota",
+    "category": "Off-Road"
+  },
+  {
+    "name": "'90 Honda Civic EF",
+    "make": "Honda",
+    "category": "JDM"
+  },
+  {
+    "name": "Honda Civic Type R",
+    "make": "Honda",
+    "category": "JDM"
+  },
+  {
+    "name": "Honda CR-X",
+    "make": "Honda",
+    "category": "JDM"
+  },
+  {
+    "name": "Honda S2000",
+    "make": "Honda",
+    "category": "JDM"
+  },
+  {
+    "name": "'85 Honda City Turbo II",
+    "make": "Honda",
+    "category": "JDM"
+  },
+  {
+    "name": "Acura NSX",
+    "make": "Acura",
+    "category": "JDM"
+  },
+  {
+    "name": "'95 Mazda RX-7",
+    "make": "Mazda",
+    "category": "JDM"
+  },
+  {
+    "name": "Mazda RX-3",
+    "make": "Mazda",
+    "category": "JDM"
+  },
+  {
+    "name": "'91 Mazda MX-5 Miata",
+    "make": "Mazda",
+    "category": "JDM"
+  },
+  {
+    "name": "Mazda 787B",
+    "make": "Mazda",
+    "category": "Race"
+  },
+  {
+    "name": "Autozam AZ-1",
+    "make": "Mazda",
+    "category": "JDM"
+  },
+  {
+    "name": "Mitsubishi Lancer Evolution",
+    "make": "Mitsubishi",
+    "category": "JDM"
+  },
+  {
+    "name": "Subaru WRX STI",
+    "make": "Subaru",
+    "category": "JDM"
+  },
+  {
+    "name": "Subaru BRZ",
+    "make": "Subaru",
+    "category": "JDM"
+  },
+  {
+    "name": "'98 Subaru Impreza 22B STi-Version",
+    "make": "Subaru",
+    "category": "JDM"
+  },
+  {
+    "name": "Subaru Sambar",
+    "make": "Subaru",
+    "category": "JDM"
+  },
+  {
+    "name": "Porsche 911 GT3 RS",
+    "make": "Porsche",
+    "category": "Euro"
+  },
+  {
+    "name": "Porsche 911 GT3",
+    "make": "Porsche",
+    "category": "Euro"
+  },
+  {
+    "name": "'71 Porsche 911",
+    "make": "Porsche",
+    "category": "Euro"
+  },
+  {
+    "name": "Porsche 934 Turbo RSR",
+    "make": "Porsche",
+    "category": "Euro"
+  },
+  {
+    "name": "Porsche 356A Outlaw",
+    "make": "Porsche",
+    "category": "Euro"
+  },
+  {
+    "name": "Porsche 962",
+    "make": "Porsche",
+    "category": "Race"
+  },
+  {
+    "name": "Volkswagen Golf GTI",
+    "make": "Volkswagen",
+    "category": "Euro"
+  },
+  {
+    "name": "Volkswagen Golf MK7",
+    "make": "Volkswagen",
+    "category": "Euro"
+  },
+  {
+    "name": "Volkswagen T2 Pickup",
+    "make": "Volkswagen",
+    "category": "Euro"
+  },
+  {
+    "name": "Volkswagen Caddy",
+    "make": "Volkswagen",
+    "category": "Euro"
+  },
+  {
+    "name": "Volkswagen Beetle",
+    "make": "Volkswagen",
+    "category": "Euro"
+  },
+  {
+    "name": "BMW M1",
+    "make": "BMW",
+    "category": "Euro"
+  },
+  {
+    "name": "BMW M2",
+    "make": "BMW",
+    "category": "Euro"
+  },
+  {
+    "name": "'73 BMW 3.0 CSL Race Car",
+    "make": "BMW",
+    "category": "Euro"
+  },
+  {
+    "name": "Mercedes-AMG GT",
+    "make": "Mercedes-Benz",
+    "category": "Euro"
+  },
+  {
+    "name": "Mercedes-Benz 190E 2.5-16 Evolution II",
+    "make": "Mercedes-Benz",
+    "category": "Euro"
+  },
+  {
+    "name": "Mercedes-Benz Unimog 1300",
+    "make": "Mercedes-Benz",
+    "category": "Off-Road"
+  },
+  {
+    "name": "'84 Audi Sport Quattro",
+    "make": "Audi",
+    "category": "Euro"
+  },
+  {
+    "name": "Audi R8 Spyder",
+    "make": "Audi",
+    "category": "Euro"
+  },
+  {
+    "name": "Alfa Romeo Giulia Sprint GTA",
+    "make": "Alfa Romeo",
+    "category": "Euro"
+  },
+  {
+    "name": "Renault 5 Turbo",
+    "make": "Renault",
+    "category": "Euro"
+  },
+  {
+    "name": "Volvo 850 Estate",
+    "make": "Volvo",
+    "category": "Euro"
+  },
+  {
+    "name": "Land Rover Defender 90",
+    "make": "Land Rover",
+    "category": "Off-Road"
+  },
+  {
+    "name": "Lamborghini Countach",
+    "make": "Lamborghini",
+    "category": "Exotic"
+  },
+  {
+    "name": "Lamborghini Aventador",
+    "make": "Lamborghini",
+    "category": "Exotic"
+  },
+  {
+    "name": "Lamborghini Huracán",
+    "make": "Lamborghini",
+    "category": "Exotic"
+  },
+  {
+    "name": "McLaren F1",
+    "make": "McLaren",
+    "category": "Exotic"
+  },
+  {
+    "name": "McLaren P1",
+    "make": "McLaren",
+    "category": "Exotic"
+  },
+  {
+    "name": "McLaren Senna",
+    "make": "McLaren",
+    "category": "Exotic"
+  },
+  {
+    "name": "'16 Bugatti Chiron",
+    "make": "Bugatti",
+    "category": "Exotic"
+  },
+  {
+    "name": "Koenigsegg Jesko",
+    "make": "Koenigsegg",
+    "category": "Exotic"
+  },
+  {
+    "name": "Aston Martin Vulcan",
+    "make": "Aston Martin",
+    "category": "Exotic"
+  },
+  {
+    "name": "'17 Ford GT",
+    "make": "Ford",
+    "category": "Exotic"
+  },
+  {
+    "name": "Ford GT-40",
+    "make": "Ford",
+    "category": "Race"
+  },
+  {
+    "name": "'69 Dodge Charger",
+    "make": "Dodge",
+    "category": "Muscle"
+  },
+  {
+    "name": "'70 Dodge Charger R/T",
+    "make": "Dodge",
+    "category": "Muscle"
+  },
+  {
+    "name": "'68 Dodge Dart",
+    "make": "Dodge",
+    "category": "Muscle"
+  },
+  {
+    "name": "Dodge Challenger SRT Demon",
+    "make": "Dodge",
+    "category": "Muscle"
+  },
+  {
+    "name": "'70 Plymouth Barracuda",
+    "make": "Plymouth",
+    "category": "Muscle"
+  },
+  {
+    "name": "'67 Camaro",
+    "make": "Chevrolet",
+    "category": "Muscle"
+  },
+  {
+    "name": "'69 Camaro",
+    "make": "Chevrolet",
+    "category": "Muscle"
+  },
+  {
+    "name": "'55 Chevy Bel Air Gasser",
+    "make": "Chevrolet",
+    "category": "Muscle"
+  },
+  {
+    "name": "'69 Chevelle SS 396",
+    "make": "Chevrolet",
+    "category": "Muscle"
+  },
+  {
+    "name": "Ford Mustang GT",
+    "make": "Ford",
+    "category": "Muscle"
+  },
+  {
+    "name": "'20 Ford Mustang Shelby GT500",
+    "make": "Ford",
+    "category": "Muscle"
+  },
+  {
+    "name": "'69 Ford Mustang Boss 302",
+    "make": "Ford",
+    "category": "Muscle"
+  },
+  {
+    "name": "Twin Mill",
+    "make": null,
+    "category": "HW Originals"
+  },
+  {
+    "name": "Bone Shaker",
+    "make": null,
+    "category": "HW Originals"
+  },
+  {
+    "name": "Deora II",
+    "make": null,
+    "category": "HW Originals"
+  },
+  {
+    "name": "Rodger Dodger",
+    "make": null,
+    "category": "HW Originals"
+  }
+]

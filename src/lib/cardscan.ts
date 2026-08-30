@@ -1,4 +1,5 @@
 import { parseCardText } from "./cardparse";
+import { enrichFromCatalog } from "./catalog";
 import type { IdentifiedCard } from "./identify";
 import { compressImage, rotateImage } from "./images";
 import { ocrImage } from "./ocr";
@@ -15,7 +16,7 @@ export async function scanCardPhoto(file: Blob): Promise<IdentifiedCard> {
   // numbers are tiny print that 1400px can blur away.
   const compressed = await compressImage(file, 2200);
   const first = parseCardText((await ocrImage(compressed)).text);
-  if (first.series_name) return first;
+  if (first.series_name) return enrichFromCatalog(first);
 
   let second: IdentifiedCard | null = null;
   try {
@@ -24,8 +25,7 @@ export async function scanCardPhoto(file: Blob): Promise<IdentifiedCard> {
   } catch {
     // rotation pass is best-effort
   }
-  if (!second) return first;
-  return mergeScans(first, second);
+  return enrichFromCatalog(second ? mergeScans(first, second) : first);
 }
 
 const CONFIDENCE_RANK = { low: 0, medium: 1, high: 2 } as const;
