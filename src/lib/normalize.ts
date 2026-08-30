@@ -8,8 +8,8 @@ export function normalizeText(input: string): string {
   return input
     .toLowerCase()
     .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .replace(/[''`]/g, "")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[\u2018\u2019'`]/g, "")
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
 }

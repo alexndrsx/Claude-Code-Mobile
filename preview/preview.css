@@ -1,0 +1,10 @@
+@import "../src/app/globals.css";
+
+/*
+ * The next/font CSS variables don't exist in the preview build; point them
+ * at the Google-hosted faces the preview page links directly.
+ */
+:root {
+  --font-barlow: "Barlow";
+  --font-barlow-condensed: "Barlow Condensed";
+}

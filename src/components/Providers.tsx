@@ -41,7 +41,11 @@ export function Providers({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     restoreTheme();
     void hydrate();
-    if ("serviceWorker" in navigator && process.env.NODE_ENV === "production") {
+    if (
+      "serviceWorker" in navigator &&
+      process.env.NODE_ENV === "production" &&
+      !process.env.NEXT_PUBLIC_PREVIEW_BUILD
+    ) {
       navigator.serviceWorker.register("/sw.js").catch(() => {
         // offline caching is an enhancement; the app works without it
       });
