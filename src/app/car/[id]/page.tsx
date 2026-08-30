@@ -47,7 +47,7 @@ function Section({
 }) {
   return (
     <section className="rounded-2xl border border-border-base bg-surface px-4 py-3">
-      <h2 className="mb-1 text-xs font-bold uppercase tracking-wide text-faint">
+      <h2 className="mb-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-faint">
         {title}
       </h2>
       {children}
@@ -156,7 +156,7 @@ export default function CarDetailPage() {
         <ImageManager vehicleId={vehicle.id} />
 
         <div>
-          <h1 className="text-xl font-bold leading-tight">
+          <h1 className="display-title text-[1.8rem] leading-[1.05]">
             {vehicle.model_name}
           </h1>
           {vehicle.manufacturer && (

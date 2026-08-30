@@ -39,7 +39,7 @@ export function EmptyState({
       <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-surface-2 text-faint">
         {icon}
       </div>
-      <h2 className="mt-5 text-lg font-semibold">{title}</h2>
+      <h2 className="display-title mt-5 text-xl">{title}</h2>
       <p className="mt-1.5 max-w-xs text-sm leading-relaxed text-muted">
         {message}
       </p>

@@ -32,7 +32,7 @@ export function ConfirmDialog({
         className="w-full max-w-sm rounded-2xl border border-border-strong bg-surface-2 p-5 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <h2 className="text-lg font-semibold">{title}</h2>
+        <h2 className="display-title text-xl">{title}</h2>
         <p className="mt-2 text-sm leading-relaxed text-muted">{message}</p>
         <div className="mt-5 flex gap-3">
           <button

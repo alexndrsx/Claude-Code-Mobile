@@ -23,7 +23,7 @@ export function CarBadge({
 }) {
   return (
     <span
-      className={`inline-flex items-center rounded-md font-semibold uppercase tracking-wide ${
+      className={`inline-flex items-center rounded font-display font-semibold uppercase tracking-[0.07em] ${
         BADGE_STYLES[flag] ?? "bg-surface-3 text-muted"
       } ${small ? "px-1.5 py-0.5 text-[9px]" : "px-2 py-1 text-[11px]"}`}
     >

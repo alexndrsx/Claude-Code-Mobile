@@ -151,7 +151,7 @@ export default function StatsPage() {
           </div>
 
           <section className="rounded-2xl border border-border-base bg-surface p-4">
-            <h2 className="mb-3 text-xs font-bold uppercase tracking-wide text-faint">
+            <h2 className="mb-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-faint">
               Breakdown
             </h2>
             <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
@@ -178,7 +178,7 @@ export default function StatsPage() {
 
           {stats.acquiredByMonth.length > 1 && (
             <section className="rounded-2xl border border-border-base bg-surface p-4">
-              <h2 className="mb-3 text-xs font-bold uppercase tracking-wide text-faint">
+              <h2 className="mb-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-faint">
                 Cars acquired by month
               </h2>
               <BarChart data={stats.acquiredByMonth} maxBars={12} />
@@ -187,7 +187,7 @@ export default function StatsPage() {
 
           {stats.byReleaseYear.length > 1 && (
             <section className="rounded-2xl border border-border-base bg-surface p-4">
-              <h2 className="mb-3 text-xs font-bold uppercase tracking-wide text-faint">
+              <h2 className="mb-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-faint">
                 Cars by release year
               </h2>
               <BarChart data={stats.byReleaseYear} />
@@ -196,7 +196,7 @@ export default function StatsPage() {
 
           {stats.byManufacturer.length > 1 && (
             <section className="rounded-2xl border border-border-base bg-surface p-4">
-              <h2 className="mb-3 text-xs font-bold uppercase tracking-wide text-faint">
+              <h2 className="mb-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-faint">
                 Most collected makes
               </h2>
               <BarChart data={stats.byManufacturer} />
@@ -205,7 +205,7 @@ export default function StatsPage() {
 
           {stats.byCategory.length > 1 && (
             <section className="rounded-2xl border border-border-base bg-surface p-4">
-              <h2 className="mb-3 text-xs font-bold uppercase tracking-wide text-faint">
+              <h2 className="mb-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-faint">
                 By category
               </h2>
               <BarChart data={stats.byCategory} />

@@ -39,7 +39,7 @@ export function MobileNav() {
                 aria-label={label}
                 className="flex min-w-16 flex-col items-center justify-center"
               >
-                <span className="flex h-12 w-12 -translate-y-3 items-center justify-center rounded-2xl bg-accent text-white shadow-lg shadow-accent/40 transition-transform active:scale-95">
+                <span className="flex h-12 w-12 -translate-y-3 items-center justify-center rounded-2xl bg-accent text-white shadow-lg shadow-accent/25 transition-transform active:scale-95">
                   <IconCmp size={26} />
                 </span>
               </Link>

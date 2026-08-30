@@ -48,7 +48,7 @@ function ShopResult({ car }: { car: VehicleWithOwnership }) {
         </div>
       </div>
       <p
-        className={`mt-3 text-xl font-black uppercase tracking-wide ${
+        className={`display-title mt-3 text-[1.7rem] leading-none ${
           state === "owned"
             ? "text-success"
             : state === "wishlist"
@@ -91,7 +91,7 @@ export default function ShopModePage() {
       style={{ paddingTop: "calc(env(safe-area-inset-top) + 16px)" }}
     >
       <div className="mb-4 flex items-center justify-between">
-        <p className="flex items-center gap-2 text-lg font-extrabold tracking-tight">
+        <p className="display-title flex items-center gap-2 text-2xl">
           <span className="text-accent">
             <ZapIcon size={20} />
           </span>
@@ -142,7 +142,7 @@ export default function ShopModePage() {
             ))}
             {vehicles.length === 0 && (
               <div className="rounded-2xl border-2 border-border-base bg-surface p-5 text-center">
-                <p className="text-xl font-black uppercase tracking-wide text-muted">
+                <p className="display-title text-[1.7rem] leading-none text-muted">
                   Not in collection
                 </p>
                 <p className="mt-1 text-xs text-faint">
@@ -152,7 +152,7 @@ export default function ShopModePage() {
             )}
             <Link
               href={`/add?name=${encodeURIComponent(query.trim())}`}
-              className="flex h-14 items-center justify-center gap-2 rounded-2xl bg-accent text-base font-bold text-white shadow-lg shadow-accent/25 active:scale-[0.99]"
+              className="flex h-14 items-center justify-center gap-2 rounded-2xl bg-accent display-title text-xl text-white shadow-md shadow-black/30 active:scale-[0.99]"
             >
               <PlusIcon size={20} />
               Add to collection

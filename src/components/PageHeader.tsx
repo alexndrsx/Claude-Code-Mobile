@@ -25,7 +25,7 @@ export function PageHeader({
           <ChevronLeftIcon size={22} />
         </button>
       )}
-      <h1 className="flex-1 truncate text-xl font-bold tracking-tight">
+      <h1 className="display-title flex-1 truncate text-[1.55rem] leading-none">
         {title}
       </h1>
       {action}

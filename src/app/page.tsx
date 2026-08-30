@@ -20,8 +20,8 @@ function SectionHeader({
   href?: string;
 }) {
   return (
-    <div className="mb-2.5 flex items-center justify-between">
-      <h2 className="text-base font-bold">{title}</h2>
+    <div className="mb-2.5 flex items-baseline justify-between">
+      <h2 className="display-title text-lg">{title}</h2>
       {href && (
         <Link
           href={href}
@@ -44,7 +44,7 @@ export default function HomePage() {
   return (
     <div className="px-4 pt-4">
       <div className="mb-5 flex items-center justify-between">
-        <h1 className="text-2xl font-extrabold tracking-tight">
+        <h1 className="display-title text-[1.9rem] leading-none">
           {APP_NAME.split(" ").slice(0, -1).join(" ")}{" "}
           <span className="text-accent">{APP_NAME.split(" ").at(-1)}</span>
         </h1>
@@ -210,18 +210,19 @@ function ShopModeButton() {
   return (
     <Link
       href="/shop"
-      className="mb-5 flex items-center justify-between rounded-2xl border border-accent/30 bg-gradient-to-r from-accent/15 to-accent/5 px-5 py-4 active:scale-[0.99]"
+      className="relative mb-5 flex items-center justify-between overflow-hidden rounded-2xl border border-border-base bg-surface px-5 py-4 active:scale-[0.99]"
     >
+      <div className="checker-edge" aria-hidden="true" />
       <div>
-        <p className="flex items-center gap-2 text-base font-bold text-accent">
-          <ZapIcon size={18} />
+        <p className="display-title flex items-center gap-2 text-2xl text-accent">
+          <ZapIcon size={19} />
           Shop Mode
         </p>
         <p className="mt-0.5 text-xs text-muted">
           In a store? Check what you own in seconds.
         </p>
       </div>
-      <ChevronRightIcon size={20} className="text-accent" />
+      <ChevronRightIcon size={20} className="relative text-accent" />
     </Link>
   );
 }

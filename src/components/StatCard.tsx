@@ -11,11 +11,11 @@ export function StatCard({
 }) {
   return (
     <div className="rounded-2xl border border-border-base bg-surface p-4">
-      <p className="text-xs font-medium uppercase tracking-wide text-faint">
+      <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-faint">
         {label}
       </p>
       <p
-        className={`mt-1 text-2xl font-bold tabular-nums ${
+        className={`display-figure mt-1 text-[2rem] leading-none ${
           accent ? "text-accent" : ""
         }`}
       >

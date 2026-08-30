@@ -1,45 +1,50 @@
 @import "tailwindcss";
 
 /*
- * Hot Wheels Vault theme — dark collector cabinet by default, with an
- * optional light theme via [data-theme="light"] on <html>.
+ * Hot Wheels Vault theme.
+ *
+ * Dark collector-cabinet by default: warm near-black grounds (the neutrals
+ * lean toward the flame-orange accent rather than a generic blue-grey), a
+ * single loud accent, and Barlow / Barlow Condensed — faces drawn from
+ * Californian roadside and automotive signage, which is exactly this app's
+ * world. Optional light theme via [data-theme="light"] on <html>.
  */
 :root {
-  --background: #0b0b0e;
-  --surface: #16161b;
-  --surface-2: #1f1f26;
-  --surface-3: #2a2a33;
-  --border: #26262e;
-  --border-strong: #3a3a45;
-  --foreground: #f5f5f7;
-  --muted: #a0a0ac;
-  --faint: #6e6e7a;
+  --background: #0e0b09;
+  --surface: #171310;
+  --surface-2: #211c17;
+  --surface-3: #2d2620;
+  --border: #262019;
+  --border-strong: #3d342a;
+  --foreground: #f4efe7;
+  --muted: #a89e90;
+  --faint: #766c5e;
   --accent: #ff5a1f;
-  --accent-soft: rgba(255, 90, 31, 0.14);
+  --accent-soft: rgba(255, 90, 31, 0.13);
   --danger: #ef4444;
-  --success: #22c55e;
-  --success-soft: rgba(34, 197, 94, 0.14);
-  --warning: #f59e0b;
-  --warning-soft: rgba(245, 158, 11, 0.16);
+  --success: #35c26a;
+  --success-soft: rgba(53, 194, 106, 0.13);
+  --warning: #f0a72d;
+  --warning-soft: rgba(240, 167, 45, 0.14);
 }
 
 html[data-theme="light"] {
-  --background: #f4f4f6;
-  --surface: #ffffff;
-  --surface-2: #f1f1f4;
-  --surface-3: #e6e6ea;
-  --border: #e2e2e8;
-  --border-strong: #c9c9d2;
-  --foreground: #17171c;
-  --muted: #5c5c68;
-  --faint: #8e8e9a;
-  --accent: #e84a12;
-  --accent-soft: rgba(232, 74, 18, 0.12);
-  --danger: #dc2626;
-  --success: #15803d;
-  --success-soft: rgba(21, 128, 61, 0.12);
-  --warning: #b45309;
-  --warning-soft: rgba(180, 83, 9, 0.14);
+  --background: #f3efe8;
+  --surface: #fdfbf7;
+  --surface-2: #eee9e0;
+  --surface-3: #e3dcd0;
+  --border: #e0d9cd;
+  --border-strong: #c6bcab;
+  --foreground: #1e1812;
+  --muted: #675d4f;
+  --faint: #93887a;
+  --accent: #d64108;
+  --accent-soft: rgba(214, 65, 8, 0.11);
+  --danger: #d62b2b;
+  --success: #177a3f;
+  --success-soft: rgba(23, 122, 63, 0.12);
+  --warning: #a05e07;
+  --warning-soft: rgba(160, 94, 7, 0.13);
 }
 
 @theme inline {
@@ -60,8 +65,16 @@ html[data-theme="light"] {
   --color-warning: var(--warning);
   --color-warning-soft: var(--warning-soft);
   --font-sans:
-    -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto,
-    Helvetica, Arial, sans-serif;
+    var(--font-barlow), "Barlow", -apple-system, BlinkMacSystemFont,
+    "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-display:
+    var(--font-barlow-condensed), "Barlow Condensed", "Arial Narrow",
+    -apple-system, BlinkMacSystemFont, sans-serif;
+  /* Sharper geometry than the Tailwind defaults — cabinet, not bubble. */
+  --radius-lg: 0.375rem;
+  --radius-xl: 0.5rem;
+  --radius-2xl: 0.75rem;
+  --radius-3xl: 1rem;
 }
 
 html {
@@ -80,6 +93,45 @@ body {
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior-y: none;
+}
+
+/*
+ * Display type: condensed, uppercase, tight — the voice of the wordmark,
+ * page titles, stat figures and the Shop Mode verdict.
+ */
+.display-title {
+  font-family: var(--font-display);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.015em;
+  text-wrap: balance;
+}
+
+.display-figure {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+}
+
+/*
+ * Checkered-flag texture — the app's single decorative motif, used only on
+ * the Shop Mode entry card. Fades out leftward so it reads as a finish-line
+ * flag edge, not wallpaper.
+ */
+.checker-edge {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 45%;
+  pointer-events: none;
+  background: repeating-conic-gradient(
+      var(--foreground) 0% 25%,
+      transparent 0% 50%
+    )
+    0 0 / 18px 18px;
+  opacity: 0.05;
+  -webkit-mask-image: linear-gradient(to left, black, transparent);
+  mask-image: linear-gradient(to left, black, transparent);
 }
 
 /* iOS: prevent input zoom by keeping form controls at >=16px */

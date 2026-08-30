@@ -40,7 +40,7 @@ export function Sheet({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="sticky top-0 z-10 flex items-center justify-between border-b border-border-base bg-surface px-5 py-4">
-          <h2 className="text-base font-semibold">{title}</h2>
+          <h2 className="display-title text-xl">{title}</h2>
           <button
             type="button"
             onClick={onClose}

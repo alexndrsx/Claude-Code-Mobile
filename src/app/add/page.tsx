@@ -132,7 +132,7 @@ function AddCopyFlow({ vehicle }: { vehicle: Vehicle }) {
       <button
         type="button"
         onClick={save}
-        className="h-14 w-full rounded-2xl bg-accent text-base font-bold text-white shadow-lg shadow-accent/25 active:scale-[0.99]"
+        className="h-14 w-full rounded-2xl bg-accent display-title text-xl text-white shadow-md shadow-black/30 active:scale-[0.99]"
       >
         Add to collection
       </button>

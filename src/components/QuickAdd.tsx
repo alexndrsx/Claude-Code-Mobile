@@ -146,7 +146,7 @@ export function QuickAdd() {
       <button
         type="submit"
         disabled={!name.trim()}
-        className="h-14 w-full rounded-2xl bg-accent text-base font-bold text-white shadow-lg shadow-accent/25 active:scale-[0.99] disabled:opacity-50"
+        className="h-14 w-full rounded-2xl bg-accent display-title text-xl text-white shadow-md shadow-black/30 active:scale-[0.99] disabled:opacity-50"
       >
         Add car
       </button>

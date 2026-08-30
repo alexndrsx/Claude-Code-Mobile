@@ -75,7 +75,7 @@ export function PriceHistoryChart({
         d={linePath}
         fill="none"
         stroke={lineColour}
-        strokeWidth="2.5"
+        strokeWidth="2"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
@@ -84,8 +84,10 @@ export function PriceHistoryChart({
           key={v.id}
           cx={x(v)}
           cy={y(v.value)}
-          r={i === sorted.length - 1 ? 4 : 2.5}
-          fill={lineColour}
+          r={i === sorted.length - 1 ? 4 : 2}
+          fill={i === sorted.length - 1 ? lineColour : "var(--surface)"}
+          stroke={lineColour}
+          strokeWidth={i === sorted.length - 1 ? 0 : 1.5}
         />
       ))}
       <text

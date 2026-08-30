@@ -37,7 +37,7 @@ function SectionCard({
 }) {
   return (
     <section className="overflow-hidden rounded-2xl border border-border-base bg-surface">
-      <h2 className="border-b border-border-base px-4 py-2.5 text-xs font-bold uppercase tracking-wide text-faint">
+      <h2 className="border-b border-border-base px-4 py-2.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-faint">
         {title}
       </h2>
       {children}

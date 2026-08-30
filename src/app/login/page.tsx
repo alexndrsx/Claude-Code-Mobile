@@ -80,7 +80,7 @@ export default function LoginPage() {
       style={{ paddingTop: "env(safe-area-inset-top)" }}
     >
       <div className="mx-auto w-full max-w-sm">
-        <h1 className="text-center text-3xl font-extrabold tracking-tight">
+        <h1 className="display-title text-center text-[2.6rem] leading-none">
           {APP_NAME.split(" ").slice(0, -1).join(" ")}{" "}
           <span className="text-accent">{APP_NAME.split(" ").at(-1)}</span>
         </h1>
@@ -129,7 +129,7 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={busy}
-              className="h-12 w-full rounded-xl bg-accent font-bold text-white shadow-lg shadow-accent/25 disabled:opacity-50"
+              className="display-title h-12 w-full rounded-xl bg-accent text-lg text-white shadow-md shadow-black/30 disabled:opacity-50"
             >
               {busy
                 ? "Working…"

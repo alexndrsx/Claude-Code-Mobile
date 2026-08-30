@@ -37,7 +37,7 @@ function MovementList({
   if (items.length === 0) return null;
   return (
     <section>
-      <h2 className="mb-2 text-base font-bold">{title}</h2>
+      <h2 className="display-title mb-2 text-lg">{title}</h2>
       <div className="divide-y divide-border-base overflow-hidden rounded-2xl border border-border-base bg-surface">
         {items.map(({ car, from, to }) => (
           <Link
@@ -156,7 +156,7 @@ export default function MarketPage() {
 
             {mostValuable.length > 0 && (
               <section>
-                <h2 className="mb-2 text-base font-bold">Most valuable</h2>
+                <h2 className="display-title mb-2 text-lg">Most valuable</h2>
                 <div className="divide-y divide-border-base overflow-hidden rounded-2xl border border-border-base bg-surface">
                   {mostValuable.map((c) => (
                     <Link
@@ -178,7 +178,7 @@ export default function MarketPage() {
 
             {recentlyValued.length > 0 && (
               <section>
-                <h2 className="mb-2 text-base font-bold">Recently valued</h2>
+                <h2 className="display-title mb-2 text-lg">Recently valued</h2>
                 <div className="divide-y divide-border-base overflow-hidden rounded-2xl border border-border-base bg-surface">
                   {recentlyValued.map(({ car, last }) => (
                     <Link

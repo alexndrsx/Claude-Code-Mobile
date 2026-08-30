@@ -1,4 +1,8 @@
-/** Minimal horizontal bar chart for the statistics screen. */
+/**
+ * Minimal horizontal bar chart for the statistics screen.
+ * Thin marks with a rounded data-end, no track behind the bar, values in
+ * text ink (never in the series colour), tabular numerals.
+ */
 export function BarChart({
   data,
   maxBars = 8,
@@ -10,19 +14,19 @@ export function BarChart({
   if (bars.length === 0) return null;
   const max = Math.max(...bars.map((b) => b.value)) || 1;
   return (
-    <div className="space-y-2">
+    <div className="space-y-2.5">
       {bars.map((b) => (
-        <div key={b.label} className="flex items-center gap-2">
-          <span className="w-28 shrink-0 truncate text-xs text-muted">
+        <div key={b.label} className="flex items-center gap-3">
+          <span className="w-24 shrink-0 truncate text-xs text-muted">
             {b.label}
           </span>
-          <div className="h-5 flex-1 overflow-hidden rounded-md bg-surface-2">
+          <div className="flex-1">
             <div
-              className="h-full rounded-md bg-accent/70"
-              style={{ width: `${Math.max(4, (b.value / max) * 100)}%` }}
+              className="h-3 rounded-r-[4px] bg-accent"
+              style={{ width: `${Math.max(2.5, (b.value / max) * 100)}%` }}
             />
           </div>
-          <span className="w-8 shrink-0 text-right text-xs font-semibold tabular-nums">
+          <span className="w-8 shrink-0 text-right text-xs font-semibold tabular-nums text-foreground">
             {b.value}
           </span>
         </div>
