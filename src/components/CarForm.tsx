@@ -1,8 +1,13 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { parseMoney } from "@/lib/currency";
+import {
+  identifyCardPhoto,
+  identifyEnabled,
+  type IdentifiedCard,
+} from "@/lib/identify";
 import { buildDoc, searchDocs, vehicleSearchText } from "@/lib/search";
 import { liveVehicles, ownershipFor } from "@/lib/store/selectors";
 import { useVault } from "@/lib/store/vault";
@@ -13,7 +18,7 @@ import {
   type Vehicle,
 } from "@/lib/types";
 import { OwnershipPill } from "./OwnershipPill";
-import { CameraIcon, ChevronDownIcon, XIcon } from "./ui/Icons";
+import { CameraIcon, ChevronDownIcon, SparkleIcon, XIcon } from "./ui/Icons";
 import { useToast } from "./ui/Toast";
 
 interface FormState {
@@ -161,7 +166,13 @@ export function CarForm({
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [dismissedMatch, setDismissedMatch] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [aiEnabled, setAiEnabled] = useState(false);
+  const [identifying, setIdentifying] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!isEdit) void identifyEnabled().then(setAiEnabled);
+  }, [isEdit]);
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) =>
     setForm((f) => ({ ...f, [key]: value }));
@@ -183,6 +194,50 @@ export function CarForm({
     setPhoto(file);
     if (photoPreview) URL.revokeObjectURL(photoPreview);
     setPhotoPreview(file ? URL.createObjectURL(file) : null);
+  }
+
+  /** Prefill from AI identification — never overwrite what's already typed. */
+  function applyIdentified(r: IdentifiedCard) {
+    setForm((f) => {
+      const fill = (current: string, value: string | null) =>
+        current.trim() ? current : (value ?? "");
+      return {
+        ...f,
+        model_name: fill(f.model_name, r.model_name),
+        manufacturer: fill(f.manufacturer, r.manufacturer),
+        release_year: fill(f.release_year, r.release_year?.toString() ?? null),
+        series_name: fill(f.series_name, r.series_name),
+        collector_number: fill(f.collector_number, r.collector_number),
+        series_number: fill(f.series_number, r.series_number),
+        mainline_number: fill(f.mainline_number, r.mainline_number),
+        colour: fill(f.colour, r.colour),
+        category: fill(f.category, r.category),
+        flags: { ...f.flags, ...r.flags },
+      };
+    });
+    if (r.series_name || r.collector_number || r.mainline_number) {
+      setShowDetails(true);
+    }
+  }
+
+  async function handleIdentify() {
+    if (!photo || identifying) return;
+    setIdentifying(true);
+    try {
+      const result = await identifyCardPhoto(photo);
+      if (!result.model_name) {
+        toast("Couldn't read a model name — check the details", "info");
+      } else if (result.confidence === "low") {
+        toast("Card read with low confidence — please double-check", "info");
+      } else {
+        toast(`Identified: ${result.model_name}`);
+      }
+      applyIdentified(result);
+    } catch (e) {
+      toast(e instanceof Error ? e.message : "Identification failed", "error");
+    } finally {
+      setIdentifying(false);
+    }
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -268,21 +323,36 @@ export function CarForm({
           onChange={(e) => handlePhoto(e.target.files?.[0] ?? null)}
         />
         {photoPreview ? (
-          <div className="relative overflow-hidden rounded-2xl">
-            {/* eslint-disable-next-line @next/next/no-img-element -- local object URL preview */}
-            <img
-              src={photoPreview}
-              alt="Selected photo"
-              className="aspect-[4/3] w-full object-cover"
-            />
-            <button
-              type="button"
-              aria-label="Remove photo"
-              onClick={() => handlePhoto(null)}
-              className="absolute right-2 top-2 flex h-9 w-9 items-center justify-center rounded-full bg-black/70 text-white"
-            >
-              <XIcon size={18} />
-            </button>
+          <div className="space-y-2">
+            <div className="relative overflow-hidden rounded-2xl">
+              {/* eslint-disable-next-line @next/next/no-img-element -- local object URL preview */}
+              <img
+                src={photoPreview}
+                alt="Selected photo"
+                className="aspect-[4/3] w-full object-cover"
+              />
+              <button
+                type="button"
+                aria-label="Remove photo"
+                onClick={() => handlePhoto(null)}
+                className="absolute right-2 top-2 flex h-9 w-9 items-center justify-center rounded-full bg-black/70 text-white"
+              >
+                <XIcon size={18} />
+              </button>
+            </div>
+            {!isEdit && aiEnabled && (
+              <button
+                type="button"
+                onClick={handleIdentify}
+                disabled={identifying}
+                className="flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-accent/40 bg-accent-soft text-sm font-semibold text-accent disabled:opacity-60"
+              >
+                <span className={identifying ? "animate-pulse-soft" : ""}>
+                  <SparkleIcon size={17} />
+                </span>
+                {identifying ? "Reading the card…" : "Identify from photo"}
+              </button>
+            )}
           </div>
         ) : (
           !isEdit && (

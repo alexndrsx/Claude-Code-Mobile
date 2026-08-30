@@ -140,6 +140,10 @@ export interface CollectionFilters {
   premium: boolean;
   mainline: boolean;
   chase: boolean;
+  zamac: boolean;
+  rlc: boolean;
+  error: boolean;
+  custom: boolean;
   duplicatesOnly: boolean;
   purchaseYear: number | null;
   storageLocation: string | null;
@@ -158,6 +162,10 @@ export const EMPTY_FILTERS: CollectionFilters = {
   premium: false,
   mainline: false,
   chase: false,
+  zamac: false,
+  rlc: false,
+  error: false,
+  custom: false,
   duplicatesOnly: false,
   purchaseYear: null,
   storageLocation: null,
@@ -188,6 +196,10 @@ export function applyFilters(
     if (f.premium && !v.is_premium) return false;
     if (f.mainline && !v.is_mainline) return false;
     if (f.chase && !v.is_chase) return false;
+    if (f.zamac && !v.is_zamac) return false;
+    if (f.rlc && !v.is_rlc) return false;
+    if (f.error && !v.is_error) return false;
+    if (f.custom && !v.is_custom) return false;
     if (f.duplicatesOnly && c.quantity < 2) return false;
     if (f.purchaseYear !== null) {
       const has = c.items.some(

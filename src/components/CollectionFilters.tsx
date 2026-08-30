@@ -216,6 +216,26 @@ export function CollectionFiltersSheet({
               onToggle={() => set("chase", !filters.chase)}
             />
             <FlagChip
+              label="Zamac"
+              active={filters.zamac}
+              onToggle={() => set("zamac", !filters.zamac)}
+            />
+            <FlagChip
+              label="RLC"
+              active={filters.rlc}
+              onToggle={() => set("rlc", !filters.rlc)}
+            />
+            <FlagChip
+              label="Error"
+              active={filters.error}
+              onToggle={() => set("error", !filters.error)}
+            />
+            <FlagChip
+              label="Custom"
+              active={filters.custom}
+              onToggle={() => set("custom", !filters.custom)}
+            />
+            <FlagChip
               label="Duplicates"
               active={filters.duplicatesOnly}
               onToggle={() => set("duplicatesOnly", !filters.duplicatesOnly)}

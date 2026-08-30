@@ -33,6 +33,12 @@ want to change it.
 - **Barcode scanning** (where the browser supports `BarcodeDetector`) as a
   search aid — barcodes don't uniquely identify castings, so there's always a
   manual path.
+- **AI photo identification** (optional) — photograph the card and
+  *Identify from photo* reads the model name, series, year, collector number,
+  colour and special-edition markings (TH/STH/Premium/…) and prefills the Add
+  form for you to confirm. Powered by Claude vision via a server-side API
+  route; enabled by setting `ANTHROPIC_API_KEY` (see below). Results prefill,
+  never auto-save, and only signed-in users can call the endpoint.
 - **Statistics**, **CSV/JSON export**, **JSON restore with preview and
   duplicate detection**, storage-location management, dark/light theme.
 - **Offline-first** — the whole collection lives in IndexedDB on the device;
@@ -92,6 +98,12 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=<anon key>
 
 Both values are designed to be public (RLS protects the data). Never put the
 `service_role` key in this app. `.env*` files are gitignored.
+
+Optionally add `ANTHROPIC_API_KEY` (from
+[console.anthropic.com](https://console.anthropic.com)) to enable AI photo
+identification. It's used only inside the server route `/api/identify` and is
+never sent to the browser; each identification is one small vision request.
+Leave it unset and the feature stays hidden.
 
 ### 4. First sign-in
 
