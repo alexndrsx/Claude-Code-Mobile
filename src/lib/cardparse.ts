@@ -165,26 +165,37 @@ function isNoise(line: string): boolean {
 
 function cleanModelLine(line: string): string {
   let s = line
-    .replace(/[|_~=*«»®©™]/g, " ")
+    .replace(/[|_~=*«»®©™[\]{}<>]/g, " ")
     .replace(/\s{2,}/g, " ")
     .trim()
     .replace(/^[^A-Za-z0-9']+|[^A-Za-z0-9')]+$/g, "");
 
   let tokens = s.split(" ").filter(Boolean);
-  // Leading stray numbers/fractions aren't part of a model name
-  // ("25 NISSAN SILVIA" — the 25 is bleed-through from elsewhere).
-  while (tokens.length > 1 && /^[0-9]{1,3}([/\\][0-9]+)?\+?$/.test(tokens[0])) {
-    tokens = tokens.slice(1);
-  }
-  // On a mostly-uppercase line, short trailing lowercase tokens are OCR
-  // debris ("SILVIA (S13) z").
-  const isUppercaseLine =
-    tokens.join("").replace(/[^A-Za-z]/g, "").length > 0 &&
-    /^[^a-z]*$/.test(tokens.slice(0, -1).join(""));
+  const mostlyUppercase = (parts: string[]) => {
+    const joined = parts.join("");
+    const letters = joined.replace(/[^A-Za-z]/g, "");
+    return (
+      letters.length > 0 &&
+      letters.replace(/[a-z]/g, "").length / letters.length > 0.7
+    );
+  };
+  // Leading debris: stray numbers/fractions ("25 NISSAN SILVIA") and, on a
+  // mostly-uppercase line, lowercase words bleeding in ("for '96 NISSAN…").
   while (
     tokens.length > 1 &&
-    isUppercaseLine &&
-    /^[a-z]{1,2}$/.test(tokens[tokens.length - 1])
+    (/^[0-9]{1,3}([/\\][0-9]+)?\+?$/.test(tokens[0]) ||
+      (mostlyUppercase(tokens.slice(1)) && /^[a-z]+[\])]?$/.test(tokens[0])))
+  ) {
+    tokens = tokens.slice(1);
+  }
+  // Trailing debris: short lowercase tokens on an uppercase line
+  // ("SILVIA (S13) z") and lone single digits ("TYPE X 3" from the 3+ age
+  // mark — multi-digit endings like "SS 396" are kept).
+  while (
+    tokens.length > 1 &&
+    ((mostlyUppercase(tokens.slice(0, -1)) &&
+      /^[a-z]{1,2}$/.test(tokens[tokens.length - 1])) ||
+      /^\d\+?$/.test(tokens[tokens.length - 1]))
   ) {
     tokens = tokens.slice(0, -1);
   }
@@ -193,6 +204,8 @@ function cleanModelLine(line: string): string {
   // Parenthetical chassis codes are letters+digits (S13, R32, A80…); an
   // all-digit code starting with 5 is almost always a misread S.
   s = s.replace(/\(5(\d{2})\)/g, "(S$1)");
+  // A word-initial T followed by 2+ digits is a misread 1 ("T80SX" → 180SX).
+  s = s.replace(/\bT(\d{2,})/g, "1$1");
   return s;
 }
 
@@ -282,7 +295,7 @@ export function parseCardText(rawText: string): IdentifiedCard {
       .map((l) => cleanModelLine(l))
       .filter((l) => {
         const letters = (l.match(/[A-Za-z]/g) ?? []).length;
-        return l.length >= 5 && letters / l.length > 0.6;
+        return l.length >= 5 && letters >= 4 && letters / l.length > 0.5;
       })
       // Skip lines that are just the series name
       .filter((l) => !series_name || normalizeText(l) !== normalizeText(series_name));

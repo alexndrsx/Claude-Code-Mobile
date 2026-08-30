@@ -35,10 +35,27 @@ export interface CatalogRelease {
 
 let docsPromise: Promise<SearchDoc<CatalogRelease>[]> | null = null;
 
+/** Invalidate the search index (after a wiki catalog download). */
+export function resetCatalogCache(): void {
+  docsPromise = null;
+}
+
+/** Bundled starter rows + downloaded wiki rows (wiki wins per casting). */
+async function allRows(): Promise<CatalogRelease[]> {
+  const [{ CATALOG }, { loadCatalogRows }] = await Promise.all([
+    import("./data"),
+    import("../db/local"),
+  ]);
+  const stored = (await loadCatalogRows<CatalogRelease>().catch(() => null)) ?? [];
+  if (stored.length === 0) return CATALOG;
+  const storedNames = new Set(stored.map((r) => r.name));
+  return [...stored, ...CATALOG.filter((r) => !storedNames.has(r.name))];
+}
+
 function catalogDocs(): Promise<SearchDoc<CatalogRelease>[]> {
   if (!docsPromise) {
-    docsPromise = import("./data").then(({ CATALOG }) =>
-      CATALOG.map((r) =>
+    docsPromise = allRows().then((rows) =>
+      rows.map((r) =>
         buildDoc(
           r,
           [r.name, r.make, r.series, r.year?.toString(), r.colour]
@@ -49,6 +66,11 @@ function catalogDocs(): Promise<SearchDoc<CatalogRelease>[]> {
     );
   }
   return docsPromise;
+}
+
+/** Sized thumbnail for a catalog image (wiki FilePath supports ?width=). */
+export function catalogThumb(url: string, width = 160): string {
+  return url.includes("Special:FilePath") ? `${url}?width=${width}` : url;
 }
 
 /** Fuzzy-match catalog releases for a typed/scanned name. */

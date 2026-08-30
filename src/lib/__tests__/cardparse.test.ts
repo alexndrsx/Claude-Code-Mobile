@@ -115,3 +115,25 @@ describe("OCR noise cleanup (real-world card reads)", () => {
     expect(r.release_year).toBe(2021);
   });
 });
+
+describe("180SX card read (real-world)", () => {
+  it("cleans \"for] '96 NISSAN T80SX TYPE X 3\"", () => {
+    const r = parseCardText(
+      "HOT WHEELS\nfor] '96 NISSAN T80SX TYPE X 3\n6/10\n211/250\nHW: THE '90S",
+    );
+    expect(r.model_name).toBe("'96 NISSAN 180SX TYPE X");
+    expect(r.manufacturer).toBe("Nissan");
+    expect(r.series_number).toBe("6/10");
+    expect(r.mainline_number).toBe("211/250");
+    expect(r.series_name).toBe("HW The '90s");
+  });
+
+  it("keeps multi-digit endings and T+single-digit names", () => {
+    expect(parseCardText("'69 CHEVELLE SS 396\n4/10").model_name).toBe(
+      "'69 CHEVELLE SS 396",
+    );
+    expect(parseCardText("VOLKSWAGEN T2 PICKUP\n4/10").model_name).toBe(
+      "VOLKSWAGEN T2 PICKUP",
+    );
+  });
+});

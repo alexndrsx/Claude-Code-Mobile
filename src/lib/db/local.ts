@@ -60,6 +60,37 @@ export async function saveMeta(meta: LocalMeta): Promise<void> {
   await set(META_KEY, meta, idb);
 }
 
+// --- downloaded release catalog --------------------------------------------
+
+const CATALOG_KEY = "catalog-rows";
+const CATALOG_META_KEY = "catalog-meta";
+
+export interface CatalogMeta {
+  updated_at: string;
+  releases: number;
+}
+
+// Typed loosely here to avoid a dependency cycle with the catalog module.
+export async function loadCatalogRows<T>(): Promise<T[] | null> {
+  if (!idb) return null;
+  return (await get<T[]>(CATALOG_KEY, idb)) ?? null;
+}
+
+export async function saveCatalogRows<T>(rows: T[]): Promise<void> {
+  if (!idb) return;
+  await set(CATALOG_KEY, rows, idb);
+}
+
+export async function loadCatalogMeta(): Promise<CatalogMeta | null> {
+  if (!idb) return null;
+  return (await get<CatalogMeta>(CATALOG_META_KEY, idb)) ?? null;
+}
+
+export async function saveCatalogMeta(meta: CatalogMeta): Promise<void> {
+  if (!idb) return;
+  await set(CATALOG_META_KEY, meta, idb);
+}
+
 // --- image blobs -----------------------------------------------------------
 
 const blobKey = (id: string) => `blob:${id}`;

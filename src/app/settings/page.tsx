@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { setLocalModeChosen } from "@/components/Providers";
 import { PageHeader } from "@/components/PageHeader";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -15,6 +15,8 @@ import {
 } from "@/components/ui/Icons";
 import { Sheet } from "@/components/ui/Sheet";
 import { useToast } from "@/components/ui/Toast";
+import { CATALOG_CASTINGS, updateCatalogFromWiki } from "@/lib/catalog/wiki";
+import { loadCatalogMeta, type CatalogMeta } from "@/lib/db/local";
 import {
   buildBackup,
   downloadFile,
@@ -68,6 +70,42 @@ export default function SettingsPage() {
   const [importMode, setImportMode] = useState<"merge" | "replace">("merge");
   const jsonInputRef = useRef<HTMLInputElement>(null);
   const csvInputRef = useRef<HTMLInputElement>(null);
+
+  // Release catalog download (from the Hot Wheels Wiki, on-device)
+  const [catalogMeta, setCatalogMeta] = useState<CatalogMeta | null>(null);
+  const [catalogProgress, setCatalogProgress] = useState<{
+    done: number;
+    total: number;
+    name: string;
+  } | null>(null);
+
+  useEffect(() => {
+    void loadCatalogMeta().then(setCatalogMeta);
+  }, []);
+
+  async function handleCatalogUpdate() {
+    if (catalogProgress) return;
+    setCatalogProgress({ done: 0, total: CATALOG_CASTINGS.length, name: "…" });
+    try {
+      const result = await updateCatalogFromWiki((done, total, name) =>
+        setCatalogProgress({ done, total, name }),
+      );
+      setCatalogMeta(await loadCatalogMeta());
+      toast(
+        `Catalog updated — ${result.releases} releases across ${result.castings} castings`,
+      );
+      if (result.failures.length > 0) {
+        toast(`${result.failures.length} casting pages couldn't be parsed`, "info");
+      }
+    } catch {
+      toast(
+        "Couldn't reach the Hot Wheels Wiki — check your connection (not available in the preview)",
+        "error",
+      );
+    } finally {
+      setCatalogProgress(null);
+    }
+  }
 
   const hasSampleData = data.vehicles.some((v) => v.is_sample);
 
@@ -308,6 +346,35 @@ export default function SettingsPage() {
                 Remove sample data
               </button>
             )}
+          </div>
+        </SectionCard>
+
+        <SectionCard title="Release catalog">
+          <div className="px-4 py-3">
+            <p className="text-sm">
+              {catalogMeta
+                ? `${catalogMeta.releases} releases downloaded · updated ${new Date(catalogMeta.updated_at).toLocaleDateString("en-AU")}`
+                : "Starter catalog only — download the full release database (names, series, numbers and photos) from the Hot Wheels Wiki."}
+            </p>
+            <button
+              type="button"
+              onClick={() => void handleCatalogUpdate()}
+              disabled={catalogProgress !== null}
+              className="mt-2 h-11 w-full rounded-xl border border-border-strong bg-surface-2 text-sm font-semibold disabled:opacity-60"
+            >
+              {catalogProgress
+                ? `Downloading ${catalogProgress.done}/${catalogProgress.total} — ${catalogProgress.name}`
+                : catalogMeta
+                  ? "Refresh catalog from Hot Wheels Wiki"
+                  : "Download full catalog (Hot Wheels Wiki)"}
+            </button>
+            <p className="mt-2 text-xs leading-relaxed text-faint">
+              Covers the {CATALOG_CASTINGS.length} castings listed in the app
+              (extend the list in scripts/catalog-castings.json). Data and
+              photos are CC-BY-SA from hotwheels.fandom.com and its
+              contributors. Takes about a minute; progress is kept if
+              interrupted.
+            </p>
           </div>
         </SectionCard>
 

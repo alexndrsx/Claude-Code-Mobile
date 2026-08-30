@@ -1,8 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import { type CatalogRelease } from "@/lib/catalog";
 import { parseMoney } from "@/lib/currency";
 import { useVault } from "@/lib/store/vault";
+import { CatalogNameField } from "./CatalogNameField";
 import { useToast } from "./ui/Toast";
 
 /**
@@ -21,8 +23,12 @@ export function QuickAdd() {
     "carded",
   );
   const [lastAdded, setLastAdded] = useState<string | null>(null);
+  // Catalog release picked from the autocomplete — carries the full details
+  // (series, numbers, flags, reference photo) into the created car.
+  const [release, setRelease] = useState<CatalogRelease | null>(null);
 
   function reset() {
+    setRelease(null);
     setName("");
     setColour("");
     setYear("");
@@ -34,11 +40,26 @@ export function QuickAdd() {
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!name.trim()) return;
+    const fromCatalog = release && release.name === name.trim() ? release : null;
     const vehicle = store.addVehicle({
       model_name: name.trim(),
-      colour: colour.trim() || null,
-      release_year: year ? Number.parseInt(year, 10) || null : null,
+      colour: colour.trim() || (fromCatalog?.colour ?? null),
+      release_year:
+        (year ? Number.parseInt(year, 10) || null : null) ??
+        fromCatalog?.year ??
+        null,
+      manufacturer: fromCatalog?.make ?? null,
+      series_name: fromCatalog?.series ?? null,
+      series_number: fromCatalog?.series_number ?? null,
+      mainline_number: fromCatalog?.mainline_number ?? null,
+      collector_number: fromCatalog?.collector_number ?? null,
+      category: fromCatalog?.category ?? null,
+      is_premium: fromCatalog?.premium ?? false,
+      is_mainline: fromCatalog ? !fromCatalog.premium : false,
     });
+    if (fromCatalog?.image_url) {
+      store.addImageFromUrl(vehicle.id, fromCatalog.image_url);
+    }
     const qty = Math.max(1, Number.parseInt(quantity, 10) || 1);
     for (let i = 0; i < qty; i++) {
       store.addItem(vehicle.id, {
@@ -62,20 +83,24 @@ export function QuickAdd() {
           ✓ {lastAdded} added — add another?
         </p>
       )}
-      <label className="block">
-        <span className="mb-1 block text-xs font-medium text-muted">
-          Car name <span className="text-accent">*</span>
-        </span>
-        <input
-          className={inputCls}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="Toyota Supra"
-          required
-           
-          autoFocus
-        />
-      </label>
+      <CatalogNameField
+        label="Car name"
+        required
+        autoFocus
+        value={name}
+        placeholder="Toyota Supra"
+        onChange={(v) => {
+          setName(v);
+          setRelease(null);
+        }}
+        onSelect={(r) => {
+          setName(r.name);
+          setRelease(r);
+          if (r.colour && !colour.trim()) setColour(r.colour);
+          if (r.year && !year.trim()) setYear(String(r.year));
+        }}
+        onPickCasting={() => setRelease(null)}
+      />
       <div className="grid grid-cols-2 gap-3">
         <label className="block">
           <span className="mb-1 block text-xs font-medium text-muted">
