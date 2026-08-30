@@ -76,8 +76,8 @@ const PREMIUM_SERIES = new Set(
   ].map((s) => normalizeText(s)),
 );
 
-/** Vehicle makes commonly seen on Hot Wheels cards (normalised keyword → canonical). */
-const MAKES: Array<[string, string]> = [
+/** Normalised keyword → canonical make. Exported for catalog make inference. */
+export const MAKES: Array<[string, string]> = [
   ["nissan", "Nissan"],
   ["datsun", "Datsun"],
   ["toyota", "Toyota"],

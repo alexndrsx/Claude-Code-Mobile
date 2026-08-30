@@ -68,6 +68,11 @@ const CATALOG_META_KEY = "catalog-meta";
 export interface CatalogMeta {
   updated_at: string;
   releases: number;
+  castings?: number;
+  /** Casting pages already crawled (lets an interrupted download resume). */
+  fetched?: string[];
+  /** Total casting pages discovered on the last run. */
+  total?: number;
 }
 
 // Typed loosely here to avoid a dependency cycle with the catalog module.

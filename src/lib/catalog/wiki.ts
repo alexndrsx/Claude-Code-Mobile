@@ -1,18 +1,44 @@
-import castings from "../../../scripts/catalog-castings.json";
-import { loadCatalogRows, saveCatalogMeta, saveCatalogRows } from "../db/local";
+import curated from "../../../scripts/catalog-castings.json";
+import { MAKES } from "../cardparse";
+import {
+  loadCatalogRows,
+  saveCatalogMeta,
+  saveCatalogRows,
+  loadCatalogMeta,
+} from "../db/local";
+import { normalizeText } from "../normalize";
 import type { CatalogRelease } from "./index";
 import { resetCatalogCache } from "./index";
 
 /**
- * In-app catalog updater: fetches each casting's release table (and photos)
- * from the Hot Wheels Wiki's MediaWiki API, straight from the user's device
- * — no scripts, no server. Content is CC-BY-SA by the wiki's contributors
- * (hotwheels.fandom.com); `origin=*` uses the API's sanctioned anonymous
- * CORS mode. Downloaded rows are stored in IndexedDB and merged over the
- * bundled starter set.
+ * In-app catalog downloader: builds the COMPLETE release database from the
+ * Hot Wheels Wiki, straight from the user's device.
+ *
+ * 1. Discovery — enumerate every casting page (the wiki's casting
+ *    categories, falling back to its master index lists), instead of any
+ *    hand-picked subset.
+ * 2. Crawl — fetch wikitext in batches of 50 pages per API call and parse
+ *    each casting's Versions table into release rows (with photos).
+ * 3. Resume — progress is saved batch-by-batch; a rerun skips pages already
+ *    fetched, so an interrupted download continues where it left off.
+ *
+ * Content is CC-BY-SA by hotwheels.fandom.com and its contributors; access
+ * is the MediaWiki API's sanctioned anonymous CORS mode (`origin=*`).
  */
 
 const API = "https://hotwheels.fandom.com/api.php";
+const BATCH_SIZE = 50;
+const BATCH_DELAY_MS = 250;
+
+/** Casting categories to try, most specific first. */
+const INDEX_CATEGORIES = [
+  "Category:Castings",
+  "Category:Hot Wheels Castings",
+  "Category:Hot Wheels by Casting",
+];
+
+/** Master index pages used when no category yields a full list. */
+const INDEX_PAGES = ["List of Hot Wheels", "List of Hot Wheels Castings"];
 
 const PREMIUM_HINTS = [
   "car culture",
@@ -27,14 +53,29 @@ const PREMIUM_HINTS = [
   "rlc",
 ];
 
-interface CastingRef {
+interface CuratedCasting {
   name: string;
   make: string | null;
   category: string | null;
-  page?: string;
 }
 
-export const CATALOG_CASTINGS = castings as CastingRef[];
+/** The bundled starter list — used as a last-resort crawl set. */
+export const CATALOG_CASTINGS = curated as CuratedCasting[];
+
+const CURATED_BY_NAME = new Map(CATALOG_CASTINGS.map((c) => [c.name, c]));
+
+/** Best-effort make from the casting name (curated list wins). */
+export function inferMake(name: string): string | null {
+  const known = CURATED_BY_NAME.get(name);
+  if (known?.make) return known.make;
+  const norm = normalizeText(name);
+  for (const [keyword, canonical] of MAKES) {
+    if (new RegExp(`\\b${keyword}\\b`).test(norm)) return canonical;
+  }
+  return null;
+}
+
+// --- wikitext parsing ------------------------------------------------------
 
 function stripWiki(s: string): string {
   return (s ?? "")
@@ -82,7 +123,7 @@ function headerIndex(header: string[], ...names: string[]): number {
 }
 
 export function releasesFromWikitext(
-  casting: CastingRef,
+  casting: { name: string; make: string | null; category: string | null },
   wikitext: string,
 ): CatalogRelease[] {
   const releases: CatalogRelease[] = [];
@@ -131,67 +172,211 @@ export function releasesFromWikitext(
   return releases;
 }
 
-async function fetchWikitext(page: string): Promise<string> {
-  const url = `${API}?action=parse&page=${encodeURIComponent(page)}&prop=wikitext&format=json&formatversion=2&origin=*`;
-  const res = await fetch(url);
+/** Extract candidate casting page titles from an index page's wikitext. */
+export function extractIndexLinks(wikitext: string): string[] {
+  const links = new Set<string>();
+  for (const m of wikitext.matchAll(/\[\[([^|\]#]+)(?:\|[^\]]*)?\]\]/g)) {
+    const title = m[1].trim();
+    // Skip namespaced pages (File:, Category:, …) and year-list pages.
+    if (title.includes(":")) continue;
+    if (/^list of/i.test(title)) continue;
+    if (title.length < 2 || title.length > 120) continue;
+    links.add(title);
+  }
+  return [...links];
+}
+
+// --- API calls -------------------------------------------------------------
+
+async function apiGet(params: Record<string, string>): Promise<unknown> {
+  const search = new URLSearchParams({
+    format: "json",
+    formatversion: "2",
+    origin: "*",
+    ...params,
+  });
+  const res = await fetch(`${API}?${search.toString()}`);
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const body = (await res.json()) as {
-    parse?: { wikitext?: string };
-  };
+  return res.json();
+}
+
+async function categoryMembers(category: string): Promise<string[]> {
+  const titles: string[] = [];
+  let cont: string | undefined;
+  do {
+    const body = (await apiGet({
+      action: "query",
+      list: "categorymembers",
+      cmtitle: category,
+      cmtype: "page",
+      cmlimit: "500",
+      ...(cont ? { cmcontinue: cont } : {}),
+    })) as {
+      query?: { categorymembers?: Array<{ title: string; ns: number }> };
+      continue?: { cmcontinue?: string };
+    };
+    for (const m of body.query?.categorymembers ?? []) {
+      if (m.ns === 0) titles.push(m.title);
+    }
+    cont = body.continue?.cmcontinue;
+  } while (cont);
+  return titles;
+}
+
+async function fetchWikitextSingle(page: string): Promise<string> {
+  const body = (await apiGet({
+    action: "parse",
+    page,
+    prop: "wikitext",
+  })) as { parse?: { wikitext?: string } };
   return body.parse?.wikitext ?? "";
 }
+
+/** Fetch up to 50 pages' wikitext in one API call. */
+async function fetchWikitextBatch(
+  titles: string[],
+): Promise<Array<{ title: string; wikitext: string }>> {
+  const body = (await apiGet({
+    action: "query",
+    prop: "revisions",
+    rvprop: "content",
+    rvslots: "main",
+    redirects: "1",
+    titles: titles.join("|"),
+  })) as {
+    query?: {
+      pages?: Array<{
+        title: string;
+        missing?: boolean;
+        revisions?: Array<{ slots?: { main?: { content?: string } } }>;
+      }>;
+    };
+  };
+  return (body.query?.pages ?? [])
+    .filter((p) => !p.missing)
+    .map((p) => ({
+      title: p.title,
+      wikitext: p.revisions?.[0]?.slots?.main?.content ?? "",
+    }));
+}
+
+/** Enumerate every casting page on the wiki. */
+async function discoverCastingPages(
+  onProgress?: ProgressFn,
+): Promise<string[]> {
+  onProgress?.(0, 0, "Finding every casting…");
+  for (const category of INDEX_CATEGORIES) {
+    try {
+      const titles = await categoryMembers(category);
+      if (titles.length > 300) return titles;
+    } catch {
+      // try the next source
+    }
+  }
+  const links = new Set<string>();
+  for (const page of INDEX_PAGES) {
+    try {
+      for (const t of extractIndexLinks(await fetchWikitextSingle(page))) {
+        links.add(t);
+      }
+    } catch {
+      // try the next source
+    }
+  }
+  if (links.size > 300) return [...links];
+  // Last resort: the curated starter list still gets a useful catalog.
+  if (links.size === 0 && CATALOG_CASTINGS.length > 0) {
+    return CATALOG_CASTINGS.map((c) => c.name);
+  }
+  return [...links];
+}
+
+// --- the update ------------------------------------------------------------
+
+type ProgressFn = (done: number, total: number, label: string) => void;
 
 export interface CatalogUpdateResult {
   releases: number;
   castings: number;
-  failures: string[];
+  discovered: number;
+  skipped: number;
+  failures: number;
 }
 
-/**
- * Download the full catalog. Progress is saved casting-by-casting, so an
- * interrupted run keeps what it fetched. Sequential + politely spaced.
- */
 export async function updateCatalogFromWiki(
-  onProgress?: (done: number, total: number, name: string) => void,
+  onProgress?: ProgressFn,
 ): Promise<CatalogUpdateResult> {
-  const total = CATALOG_CASTINGS.length;
-  const failures: string[] = [];
+  const pages = await discoverCastingPages(onProgress);
+  if (pages.length === 0) throw new Error("no casting index reachable");
+
+  const meta = await loadCatalogMeta();
+  const alreadyFetched = new Set(meta?.fetched ?? []);
+  const todo = pages.filter((p) => !alreadyFetched.has(p));
+  const skipped = pages.length - todo.length;
+
   const existing = (await loadCatalogRows<CatalogRelease>()) ?? [];
   const byName = new Map<string, CatalogRelease[]>();
   for (const r of existing) {
     byName.set(r.name, [...(byName.get(r.name) ?? []), r]);
   }
 
+  let failures = 0;
   let done = 0;
-  for (const casting of CATALOG_CASTINGS) {
-    onProgress?.(done, total, casting.name);
+  for (let i = 0; i < todo.length; i += BATCH_SIZE) {
+    const batch = todo.slice(i, i + BATCH_SIZE);
+    onProgress?.(skipped + done, pages.length, batch[0]);
     try {
-      const wikitext = await fetchWikitext(casting.page ?? casting.name);
-      const releases = releasesFromWikitext(casting, wikitext);
-      if (releases.length > 0) {
-        byName.set(casting.name, releases);
-        await saveCatalogRows([...byName.values()].flat());
-        resetCatalogCache();
-      } else {
-        failures.push(casting.name);
+      const results = await fetchWikitextBatch(batch);
+      for (const { title, wikitext } of results) {
+        const releases = releasesFromWikitext(
+          {
+            name: title,
+            make: inferMake(title),
+            category: CURATED_BY_NAME.get(title)?.category ?? null,
+          },
+          wikitext,
+        );
+        if (releases.length > 0) byName.set(title, releases);
       }
     } catch {
-      failures.push(casting.name);
+      failures += batch.length;
     }
-    done++;
-    await new Promise((r) => setTimeout(r, 300));
+    for (const title of batch) alreadyFetched.add(title);
+    done += batch.length;
+
+    const all = [...byName.values()].flat();
+    await saveCatalogRows(all);
+    await saveCatalogMeta({
+      updated_at: new Date().toISOString(),
+      releases: all.length,
+      castings: byName.size,
+      fetched: [...alreadyFetched],
+      total: pages.length,
+    });
+    resetCatalogCache();
+    await new Promise((r) => setTimeout(r, BATCH_DELAY_MS));
   }
-  onProgress?.(total, total, "done");
+
+  onProgress?.(pages.length, pages.length, "done");
   const all = [...byName.values()].flat();
-  await saveCatalogRows(all);
-  await saveCatalogMeta({
-    updated_at: new Date().toISOString(),
-    releases: all.length,
-  });
-  resetCatalogCache();
   return {
     releases: all.length,
     castings: byName.size,
+    discovered: pages.length,
+    skipped,
     failures,
   };
+}
+
+/** Forget everything downloaded (bundled starter data remains). */
+export async function clearDownloadedCatalog(): Promise<void> {
+  await saveCatalogRows([]);
+  await saveCatalogMeta({
+    updated_at: new Date().toISOString(),
+    releases: 0,
+    castings: 0,
+    fetched: [],
+    total: 0,
+  });
+  resetCatalogCache();
 }

@@ -15,7 +15,7 @@ import {
 } from "@/components/ui/Icons";
 import { Sheet } from "@/components/ui/Sheet";
 import { useToast } from "@/components/ui/Toast";
-import { CATALOG_CASTINGS, updateCatalogFromWiki } from "@/lib/catalog/wiki";
+import { clearDownloadedCatalog, updateCatalogFromWiki } from "@/lib/catalog/wiki";
 import { loadCatalogMeta, type CatalogMeta } from "@/lib/db/local";
 import {
   buildBackup,
@@ -85,17 +85,17 @@ export default function SettingsPage() {
 
   async function handleCatalogUpdate() {
     if (catalogProgress) return;
-    setCatalogProgress({ done: 0, total: CATALOG_CASTINGS.length, name: "…" });
+    setCatalogProgress({ done: 0, total: 0, name: "Finding every casting…" });
     try {
       const result = await updateCatalogFromWiki((done, total, name) =>
         setCatalogProgress({ done, total, name }),
       );
       setCatalogMeta(await loadCatalogMeta());
       toast(
-        `Catalog updated — ${result.releases} releases across ${result.castings} castings`,
+        `Catalog complete — ${result.releases} releases across ${result.castings} castings`,
       );
-      if (result.failures.length > 0) {
-        toast(`${result.failures.length} casting pages couldn't be parsed`, "info");
+      if (result.failures > 0) {
+        toast(`${result.failures} pages couldn't be fetched — run again to retry`, "info");
       }
     } catch {
       toast(
@@ -105,6 +105,12 @@ export default function SettingsPage() {
     } finally {
       setCatalogProgress(null);
     }
+  }
+
+  async function handleCatalogReset() {
+    await clearDownloadedCatalog();
+    setCatalogMeta(await loadCatalogMeta());
+    toast("Downloaded catalog cleared");
   }
 
   const hasSampleData = data.vehicles.some((v) => v.is_sample);
@@ -352,9 +358,13 @@ export default function SettingsPage() {
         <SectionCard title="Release catalog">
           <div className="px-4 py-3">
             <p className="text-sm">
-              {catalogMeta
-                ? `${catalogMeta.releases} releases downloaded · updated ${new Date(catalogMeta.updated_at).toLocaleDateString("en-AU")}`
-                : "Starter catalog only — download the full release database (names, series, numbers and photos) from the Hot Wheels Wiki."}
+              {catalogMeta && catalogMeta.releases > 0
+                ? `${catalogMeta.releases.toLocaleString()} releases · ${(catalogMeta.castings ?? 0).toLocaleString()} castings downloaded` +
+                  (catalogMeta.total && (catalogMeta.fetched?.length ?? 0) < catalogMeta.total
+                    ? ` · ${catalogMeta.fetched?.length ?? 0}/${catalogMeta.total} pages crawled`
+                    : "") +
+                  ` · ${new Date(catalogMeta.updated_at).toLocaleDateString("en-AU")}`
+                : "Starter catalog only — download the complete Hot Wheels database (every casting on the community wiki: names, series, numbers and photos)."}
             </p>
             <button
               type="button"
@@ -363,17 +373,31 @@ export default function SettingsPage() {
               className="mt-2 h-11 w-full rounded-xl border border-border-strong bg-surface-2 text-sm font-semibold disabled:opacity-60"
             >
               {catalogProgress
-                ? `Downloading ${catalogProgress.done}/${catalogProgress.total} — ${catalogProgress.name}`
-                : catalogMeta
-                  ? "Refresh catalog from Hot Wheels Wiki"
-                  : "Download full catalog (Hot Wheels Wiki)"}
+                ? catalogProgress.total > 0
+                  ? `Downloading ${catalogProgress.done.toLocaleString()}/${catalogProgress.total.toLocaleString()} — ${catalogProgress.name}`
+                  : catalogProgress.name
+                : catalogMeta &&
+                    catalogMeta.total &&
+                    (catalogMeta.fetched?.length ?? 0) < catalogMeta.total
+                  ? "Continue download"
+                  : catalogMeta && catalogMeta.releases > 0
+                    ? "Check for new releases"
+                    : "Download every casting (Hot Wheels Wiki)"}
             </button>
+            {catalogMeta && catalogMeta.releases > 0 && !catalogProgress && (
+              <button
+                type="button"
+                onClick={() => void handleCatalogReset()}
+                className="mt-2 w-full text-center text-xs font-medium text-faint underline underline-offset-2"
+              >
+                Clear downloaded catalog and start over
+              </button>
+            )}
             <p className="mt-2 text-xs leading-relaxed text-faint">
-              Covers the {CATALOG_CASTINGS.length} castings listed in the app
-              (extend the list in scripts/catalog-castings.json). Data and
-              photos are CC-BY-SA from hotwheels.fandom.com and its
-              contributors. Takes about a minute; progress is kept if
-              interrupted.
+              Crawls every casting page on the wiki (thousands — the first run
+              takes a few minutes) in batches; progress is saved, so you can
+              leave and continue later. Data and photos are CC-BY-SA from
+              hotwheels.fandom.com and its contributors.
             </p>
           </div>
         </SectionCard>
