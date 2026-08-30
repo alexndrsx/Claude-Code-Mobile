@@ -207,6 +207,8 @@ export function CarForm({
     setPhoto(file);
     if (photoPreview) URL.revokeObjectURL(photoPreview);
     setPhotoPreview(file ? URL.createObjectURL(file) : null);
+    // Scan automatically so a photo prefills details without an extra tap.
+    if (file && !isEdit && scanAvailable) void runScan(file);
   }
 
   /** Prefill from AI identification — never overwrite what's already typed. */
@@ -234,12 +236,12 @@ export function CarForm({
   }
 
   /** Free on-device path: OCR the card text, parse it with rules. */
-  async function handleScan() {
-    if (!photo || scanning) return;
+  async function runScan(file: File | Blob) {
+    if (scanning) return;
     setScanning(true);
     try {
       const { ocrImage } = await import("@/lib/ocr");
-      const { text } = await ocrImage(await compressImage(photo));
+      const { text } = await ocrImage(await compressImage(file));
       const result = parseCardText(text);
       if (!result.model_name && !result.series_name && !result.mainline_number) {
         toast(
@@ -393,36 +395,43 @@ export function CarForm({
                 <XIcon size={18} />
               </button>
             </div>
-            {!isEdit && (scanAvailable || aiEnabled) && (
-              <div className="flex gap-2">
-                {scanAvailable && (
-                  <button
-                    type="button"
-                    onClick={handleScan}
-                    disabled={scanning || identifying}
-                    className="flex h-12 flex-1 items-center justify-center gap-2 rounded-xl border border-border-strong bg-surface-2 text-sm font-semibold disabled:opacity-60"
-                  >
-                    <span className={scanning ? "animate-pulse-soft" : ""}>
-                      <SearchIcon size={16} />
-                    </span>
-                    {scanning ? "Reading card…" : "Scan card (free)"}
-                  </button>
-                )}
-                {aiEnabled && (
-                  <button
-                    type="button"
-                    onClick={handleIdentify}
-                    disabled={identifying || scanning}
-                    className="flex h-12 flex-1 items-center justify-center gap-2 rounded-xl border border-accent/40 bg-accent-soft text-sm font-semibold text-accent disabled:opacity-60"
-                  >
-                    <span className={identifying ? "animate-pulse-soft" : ""}>
-                      <SparkleIcon size={17} />
-                    </span>
-                    {identifying ? "Identifying…" : "AI identify"}
-                  </button>
-                )}
-              </div>
-            )}
+            {!isEdit &&
+              (scanAvailable || aiEnabled ? (
+                <div className="flex gap-2">
+                  {scanAvailable && (
+                    <button
+                      type="button"
+                      onClick={() => photo && void runScan(photo)}
+                      disabled={scanning || identifying}
+                      className="flex h-12 flex-1 items-center justify-center gap-2 rounded-xl border border-border-strong bg-surface-2 text-sm font-semibold disabled:opacity-60"
+                    >
+                      <span className={scanning ? "animate-pulse-soft" : ""}>
+                        <SearchIcon size={16} />
+                      </span>
+                      {scanning ? "Reading card…" : "Re-scan card (free)"}
+                    </button>
+                  )}
+                  {aiEnabled && (
+                    <button
+                      type="button"
+                      onClick={handleIdentify}
+                      disabled={identifying || scanning}
+                      className="flex h-12 flex-1 items-center justify-center gap-2 rounded-xl border border-accent/40 bg-accent-soft text-sm font-semibold text-accent disabled:opacity-60"
+                    >
+                      <span className={identifying ? "animate-pulse-soft" : ""}>
+                        <SparkleIcon size={17} />
+                      </span>
+                      {identifying ? "Identifying…" : "AI identify"}
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <p className="rounded-xl bg-surface px-3.5 py-2.5 text-xs leading-relaxed text-faint">
+                  Card scanning (auto-reads the name, series and numbers off
+                  the card) runs in the installed app — this preview can&apos;t
+                  carry the on-device reader.
+                </p>
+              ))}
           </div>
         ) : (
           !isEdit && (
