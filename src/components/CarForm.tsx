@@ -1,0 +1,597 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useMemo, useRef, useState } from "react";
+import { parseMoney } from "@/lib/currency";
+import { buildDoc, searchDocs, vehicleSearchText } from "@/lib/search";
+import { liveVehicles, ownershipFor } from "@/lib/store/selectors";
+import { useVault } from "@/lib/store/vault";
+import {
+  FLAG_LABELS,
+  SPECIAL_FLAGS,
+  type SpecialFlag,
+  type Vehicle,
+} from "@/lib/types";
+import { OwnershipPill } from "./OwnershipPill";
+import { CameraIcon, ChevronDownIcon, XIcon } from "./ui/Icons";
+import { useToast } from "./ui/Toast";
+
+interface FormState {
+  model_name: string;
+  manufacturer: string;
+  casting_name: string;
+  release_year: string;
+  series_name: string;
+  collector_number: string;
+  series_number: string;
+  mainline_number: string;
+  colour: string;
+  wheel_type: string;
+  base_variation: string;
+  country: string;
+  category: string;
+  notes: string;
+  flags: Record<SpecialFlag, boolean>;
+  // copy details (create mode)
+  quantity: string;
+  carded_or_loose: "carded" | "loose";
+  card_condition: string;
+  purchase_price: string;
+  purchase_date: string;
+  purchase_location: string;
+  storage_location: string;
+  estimated_value: string;
+}
+
+function emptyForm(): FormState {
+  return {
+    model_name: "",
+    manufacturer: "",
+    casting_name: "",
+    release_year: "",
+    series_name: "",
+    collector_number: "",
+    series_number: "",
+    mainline_number: "",
+    colour: "",
+    wheel_type: "",
+    base_variation: "",
+    country: "",
+    category: "",
+    notes: "",
+    flags: Object.fromEntries(
+      SPECIAL_FLAGS.map((f) => [f, false]),
+    ) as Record<SpecialFlag, boolean>,
+    quantity: "1",
+    carded_or_loose: "carded",
+    card_condition: "",
+    purchase_price: "",
+    purchase_date: "",
+    purchase_location: "",
+    storage_location: "",
+    estimated_value: "",
+  };
+}
+
+function formFromVehicle(v: Vehicle): FormState {
+  return {
+    ...emptyForm(),
+    model_name: v.model_name,
+    manufacturer: v.manufacturer ?? "",
+    casting_name: v.casting_name ?? "",
+    release_year: v.release_year?.toString() ?? "",
+    series_name: v.series_name ?? "",
+    collector_number: v.collector_number ?? "",
+    series_number: v.series_number ?? "",
+    mainline_number: v.mainline_number ?? "",
+    colour: v.colour ?? "",
+    wheel_type: v.wheel_type ?? "",
+    base_variation: v.base_variation ?? "",
+    country: v.country ?? "",
+    category: v.category ?? "",
+    notes: v.notes ?? "",
+    flags: Object.fromEntries(
+      SPECIAL_FLAGS.map((f) => [f, v[f]]),
+    ) as Record<SpecialFlag, boolean>,
+  };
+}
+
+const nul = (s: string) => (s.trim() ? s.trim() : null);
+
+function TextField({
+  label,
+  value,
+  onChange,
+  placeholder,
+  inputMode,
+  required,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  placeholder?: string;
+  inputMode?: "text" | "numeric" | "decimal";
+  required?: boolean;
+}) {
+  return (
+    <label className="block">
+      <span className="mb-1 block text-xs font-medium text-muted">
+        {label}
+        {required && <span className="text-accent"> *</span>}
+      </span>
+      <input
+        type="text"
+        inputMode={inputMode}
+        value={value}
+        required={required}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        className="h-12 w-full rounded-xl border border-border-base bg-surface-2 px-3.5 text-foreground placeholder:text-faint focus:border-accent focus:outline-none"
+      />
+    </label>
+  );
+}
+
+export function CarForm({
+  vehicle,
+  initialName,
+  wishlistId,
+  onDone,
+}: {
+  /** When set, edit this vehicle's release details. */
+  vehicle?: Vehicle;
+  /** Prefill for the model name (e.g. arriving from search/Shop Mode). */
+  initialName?: string;
+  /** When arriving via "Mark as acquired" with extra details. */
+  wishlistId?: string;
+  onDone?: (vehicleId: string) => void;
+}) {
+  const router = useRouter();
+  const { toast } = useToast();
+  const store = useVault();
+  const isEdit = Boolean(vehicle);
+
+  const [form, setForm] = useState<FormState>(() =>
+    vehicle
+      ? formFromVehicle(vehicle)
+      : { ...emptyForm(), model_name: initialName ?? "" },
+  );
+  const [showDetails, setShowDetails] = useState(isEdit);
+  const [photo, setPhoto] = useState<File | null>(null);
+  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const [dismissedMatch, setDismissedMatch] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const set = <K extends keyof FormState>(key: K, value: FormState[K]) =>
+    setForm((f) => ({ ...f, [key]: value }));
+
+  // Duplicate detection: as the name is typed, look for likely matches.
+  const data = useVault((s) => s.data);
+  const possibleMatch = useMemo(() => {
+    if (isEdit || dismissedMatch) return null;
+    const name = form.model_name.trim();
+    if (name.length < 4) return null;
+    const docs = liveVehicles(data).map((v) =>
+      buildDoc(v, vehicleSearchText(v)),
+    );
+    const hit = searchDocs(docs, name, 1)[0];
+    return hit ? ownershipFor(data, hit) : null;
+  }, [form.model_name, data, isEdit, dismissedMatch]);
+
+  function handlePhoto(file: File | null) {
+    setPhoto(file);
+    if (photoPreview) URL.revokeObjectURL(photoPreview);
+    setPhotoPreview(file ? URL.createObjectURL(file) : null);
+  }
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!form.model_name.trim() || saving) return;
+    setSaving(true);
+    try {
+      const fields = {
+        model_name: form.model_name.trim(),
+        manufacturer: nul(form.manufacturer),
+        casting_name: nul(form.casting_name),
+        release_year: form.release_year
+          ? Number.parseInt(form.release_year, 10) || null
+          : null,
+        series_name: nul(form.series_name),
+        collector_number: nul(form.collector_number),
+        series_number: nul(form.series_number),
+        mainline_number: nul(form.mainline_number),
+        colour: nul(form.colour),
+        wheel_type: nul(form.wheel_type),
+        base_variation: nul(form.base_variation),
+        country: nul(form.country),
+        category: nul(form.category),
+        notes: nul(form.notes),
+        ...form.flags,
+      };
+
+      let vehicleId: string;
+      if (isEdit && vehicle) {
+        store.updateVehicle(vehicle.id, fields);
+        vehicleId = vehicle.id;
+        toast("Car updated");
+      } else {
+        const created = store.addVehicle(fields);
+        vehicleId = created.id;
+        const qty = Math.max(1, Number.parseInt(form.quantity, 10) || 1);
+        for (let i = 0; i < qty; i++) {
+          store.addItem(created.id, {
+            carded_or_loose: form.carded_or_loose,
+            card_condition: nul(form.card_condition),
+            purchase_price: form.purchase_price
+              ? parseMoney(form.purchase_price)
+              : null,
+            purchase_date: nul(form.purchase_date),
+            purchase_location: nul(form.purchase_location),
+            storage_location: nul(form.storage_location),
+          });
+        }
+        const estimated = form.estimated_value
+          ? parseMoney(form.estimated_value)
+          : null;
+        if (estimated !== null) store.setValuation(created.id, estimated);
+        if (wishlistId) {
+          store.updateWishlistItem(wishlistId, {
+            acquired_at: new Date().toISOString(),
+            vehicle_id: created.id,
+          });
+        }
+        toast("Added to collection");
+      }
+      if (photo) await store.addImage(vehicleId, photo);
+      if (onDone) onDone(vehicleId);
+      else router.replace(`/car/${vehicleId}`);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const storageOptions = data.storage_locations.map((l) => l.name);
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-5 px-4 pb-8 pt-4">
+      {/* Photo */}
+      <div>
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          className="hidden"
+          aria-hidden="true"
+          tabIndex={-1}
+          onChange={(e) => handlePhoto(e.target.files?.[0] ?? null)}
+        />
+        {photoPreview ? (
+          <div className="relative overflow-hidden rounded-2xl">
+            {/* eslint-disable-next-line @next/next/no-img-element -- local object URL preview */}
+            <img
+              src={photoPreview}
+              alt="Selected photo"
+              className="aspect-[4/3] w-full object-cover"
+            />
+            <button
+              type="button"
+              aria-label="Remove photo"
+              onClick={() => handlePhoto(null)}
+              className="absolute right-2 top-2 flex h-9 w-9 items-center justify-center rounded-full bg-black/70 text-white"
+            >
+              <XIcon size={18} />
+            </button>
+          </div>
+        ) : (
+          !isEdit && (
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="flex h-28 w-full flex-col items-center justify-center gap-1.5 rounded-2xl border border-dashed border-border-strong bg-surface text-muted active:bg-surface-2"
+            >
+              <CameraIcon size={26} />
+              <span className="text-sm font-medium">
+                Take or choose a photo
+              </span>
+            </button>
+          )
+        )}
+      </div>
+
+      <TextField
+        label="Model name"
+        value={form.model_name}
+        onChange={(v) => {
+          set("model_name", v);
+          setDismissedMatch(false);
+        }}
+        placeholder="e.g. Nissan Skyline GT-R (R34)"
+        required
+      />
+
+      {possibleMatch && (
+        <div className="rounded-2xl border border-warning/40 bg-warning-soft p-4">
+          <p className="text-xs font-bold uppercase tracking-wide text-warning">
+            Possible match
+          </p>
+          <div className="mt-2 flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="truncate font-semibold">
+                {possibleMatch.vehicle.release_year
+                  ? `${possibleMatch.vehicle.release_year} `
+                  : ""}
+                {possibleMatch.vehicle.model_name}
+                {possibleMatch.vehicle.colour
+                  ? ` — ${possibleMatch.vehicle.colour}`
+                  : ""}
+              </p>
+              <div className="mt-1">
+                <OwnershipPill
+                  quantity={possibleMatch.quantity}
+                  wishlisted={possibleMatch.wishlisted}
+                />
+              </div>
+            </div>
+          </div>
+          <div className="mt-3 flex gap-2">
+            <button
+              type="button"
+              onClick={() =>
+                router.push(`/add?vehicle=${possibleMatch.vehicle.id}`)
+              }
+              className="h-11 flex-1 rounded-xl bg-accent px-3 text-sm font-semibold text-white"
+            >
+              Add another copy
+            </button>
+            <button
+              type="button"
+              onClick={() => setDismissedMatch(true)}
+              className="h-11 flex-1 rounded-xl border border-border-strong bg-surface px-3 text-sm font-medium"
+            >
+              Different variation
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div className="grid grid-cols-2 gap-3">
+        <TextField
+          label="Colour"
+          value={form.colour}
+          onChange={(v) => set("colour", v)}
+          placeholder="Blue"
+        />
+        <TextField
+          label="HW year"
+          value={form.release_year}
+          onChange={(v) => set("release_year", v)}
+          placeholder="2025"
+          inputMode="numeric"
+        />
+      </div>
+
+      {/* Special flags */}
+      <div>
+        <span className="mb-1.5 block text-xs font-medium text-muted">
+          Special edition
+        </span>
+        <div className="flex flex-wrap gap-2">
+          {SPECIAL_FLAGS.map((f) => (
+            <button
+              key={f}
+              type="button"
+              aria-pressed={form.flags[f]}
+              onClick={() =>
+                set("flags", { ...form.flags, [f]: !form.flags[f] })
+              }
+              className={`h-10 rounded-xl border px-3 text-sm font-medium transition-colors ${
+                form.flags[f]
+                  ? "border-accent bg-accent-soft text-accent"
+                  : "border-border-base bg-surface-2 text-muted"
+              }`}
+            >
+              {FLAG_LABELS[f]}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Collapsible extra details */}
+      <button
+        type="button"
+        onClick={() => setShowDetails((s) => !s)}
+        aria-expanded={showDetails}
+        className="flex w-full items-center justify-between rounded-xl bg-surface px-4 py-3 text-sm font-semibold"
+      >
+        More details
+        <span
+          className={`text-faint transition-transform ${showDetails ? "rotate-180" : ""}`}
+        >
+          <ChevronDownIcon size={18} />
+        </span>
+      </button>
+
+      {showDetails && (
+        <div className="space-y-3">
+          <div className="grid grid-cols-2 gap-3">
+            <TextField
+              label="Make"
+              value={form.manufacturer}
+              onChange={(v) => set("manufacturer", v)}
+              placeholder="Nissan"
+            />
+            <TextField
+              label="Casting"
+              value={form.casting_name}
+              onChange={(v) => set("casting_name", v)}
+            />
+          </div>
+          <TextField
+            label="Series"
+            value={form.series_name}
+            onChange={(v) => set("series_name", v)}
+            placeholder="HW Turbo"
+          />
+          <div className="grid grid-cols-3 gap-3">
+            <TextField
+              label="Collector #"
+              value={form.collector_number}
+              onChange={(v) => set("collector_number", v)}
+              placeholder="084"
+            />
+            <TextField
+              label="Series #"
+              value={form.series_number}
+              onChange={(v) => set("series_number", v)}
+              placeholder="4/10"
+            />
+            <TextField
+              label="Mainline #"
+              value={form.mainline_number}
+              onChange={(v) => set("mainline_number", v)}
+              placeholder="84/250"
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <TextField
+              label="Wheels"
+              value={form.wheel_type}
+              onChange={(v) => set("wheel_type", v)}
+            />
+            <TextField
+              label="Base"
+              value={form.base_variation}
+              onChange={(v) => set("base_variation", v)}
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <TextField
+              label="Country"
+              value={form.country}
+              onChange={(v) => set("country", v)}
+              placeholder="Malaysia"
+            />
+            <TextField
+              label="Category"
+              value={form.category}
+              onChange={(v) => set("category", v)}
+              placeholder="JDM"
+            />
+          </div>
+          <label className="block">
+            <span className="mb-1 block text-xs font-medium text-muted">
+              Notes
+            </span>
+            <textarea
+              value={form.notes}
+              onChange={(e) => set("notes", e.target.value)}
+              rows={3}
+              className="w-full rounded-xl border border-border-base bg-surface-2 px-3.5 py-2.5 text-foreground placeholder:text-faint focus:border-accent focus:outline-none"
+            />
+          </label>
+        </div>
+      )}
+
+      {/* My copy — create mode only */}
+      {!isEdit && (
+        <div className="space-y-3 rounded-2xl border border-border-base bg-surface p-4">
+          <h3 className="text-sm font-semibold">My copy</h3>
+          <div className="flex gap-2" role="group" aria-label="Carded or loose">
+            {(["carded", "loose"] as const).map((opt) => (
+              <button
+                key={opt}
+                type="button"
+                aria-pressed={form.carded_or_loose === opt}
+                onClick={() => set("carded_or_loose", opt)}
+                className={`h-12 flex-1 rounded-xl border text-sm font-bold uppercase tracking-wide ${
+                  form.carded_or_loose === opt
+                    ? "border-accent bg-accent-soft text-accent"
+                    : "border-border-base bg-surface-2 text-muted"
+                }`}
+              >
+                {opt}
+              </button>
+            ))}
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <TextField
+              label="Quantity"
+              value={form.quantity}
+              onChange={(v) => set("quantity", v)}
+              inputMode="numeric"
+            />
+            <TextField
+              label="Card condition"
+              value={form.card_condition}
+              onChange={(v) => set("card_condition", v)}
+              placeholder="Mint"
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <TextField
+              label="Paid (AUD)"
+              value={form.purchase_price}
+              onChange={(v) => set("purchase_price", v)}
+              placeholder="4.00"
+              inputMode="decimal"
+            />
+            <TextField
+              label="Value now (AUD)"
+              value={form.estimated_value}
+              onChange={(v) => set("estimated_value", v)}
+              placeholder="12.00"
+              inputMode="decimal"
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <label className="block">
+              <span className="mb-1 block text-xs font-medium text-muted">
+                Purchase date
+              </span>
+              <input
+                type="date"
+                value={form.purchase_date}
+                onChange={(e) => set("purchase_date", e.target.value)}
+                className="h-12 w-full rounded-xl border border-border-base bg-surface-2 px-3.5"
+              />
+            </label>
+            <TextField
+              label="Store"
+              value={form.purchase_location}
+              onChange={(v) => set("purchase_location", v)}
+              placeholder="Kmart"
+            />
+          </div>
+          <label className="block">
+            <span className="mb-1 block text-xs font-medium text-muted">
+              Storage location
+            </span>
+            <input
+              type="text"
+              list="storage-locations"
+              value={form.storage_location}
+              onChange={(e) => set("storage_location", e.target.value)}
+              placeholder="Display Cabinet"
+              className="h-12 w-full rounded-xl border border-border-base bg-surface-2 px-3.5 placeholder:text-faint focus:border-accent focus:outline-none"
+            />
+            <datalist id="storage-locations">
+              {storageOptions.map((o) => (
+                <option key={o} value={o} />
+              ))}
+            </datalist>
+          </label>
+        </div>
+      )}
+
+      <button
+        type="submit"
+        disabled={!form.model_name.trim() || saving}
+        className="h-14 w-full rounded-2xl bg-accent text-base font-bold text-white shadow-lg shadow-accent/25 active:scale-[0.99] disabled:opacity-50"
+      >
+        {saving ? "Saving…" : isEdit ? "Save changes" : "Add car"}
+      </button>
+    </form>
+  );
+}
