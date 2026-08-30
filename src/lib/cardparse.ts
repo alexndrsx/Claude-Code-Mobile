@@ -146,6 +146,13 @@ const NOISE = [
   "instant win",
   "collect them all",
   "scan for more",
+  "new for",
+  "guaranteed for",
+  "lifetime",
+  "warranty",
+  "see back",
+  "not the same",
+  "without the flame",
   "www",
   "com",
 ];
@@ -157,11 +164,36 @@ function isNoise(line: string): boolean {
 }
 
 function cleanModelLine(line: string): string {
-  return line
+  let s = line
     .replace(/[|_~=*«»®©™]/g, " ")
     .replace(/\s{2,}/g, " ")
     .trim()
     .replace(/^[^A-Za-z0-9']+|[^A-Za-z0-9')]+$/g, "");
+
+  let tokens = s.split(" ").filter(Boolean);
+  // Leading stray numbers/fractions aren't part of a model name
+  // ("25 NISSAN SILVIA" — the 25 is bleed-through from elsewhere).
+  while (tokens.length > 1 && /^[0-9]{1,3}([/\\][0-9]+)?\+?$/.test(tokens[0])) {
+    tokens = tokens.slice(1);
+  }
+  // On a mostly-uppercase line, short trailing lowercase tokens are OCR
+  // debris ("SILVIA (S13) z").
+  const isUppercaseLine =
+    tokens.join("").replace(/[^A-Za-z]/g, "").length > 0 &&
+    /^[^a-z]*$/.test(tokens.slice(0, -1).join(""));
+  while (
+    tokens.length > 1 &&
+    isUppercaseLine &&
+    /^[a-z]{1,2}$/.test(tokens[tokens.length - 1])
+  ) {
+    tokens = tokens.slice(0, -1);
+  }
+  s = tokens.join(" ");
+
+  // Parenthetical chassis codes are letters+digits (S13, R32, A80…); an
+  // all-digit code starting with 5 is almost always a misread S.
+  s = s.replace(/\(5(\d{2})\)/g, "(S$1)");
+  return s;
 }
 
 export function parseCardText(rawText: string): IdentifiedCard {
@@ -194,10 +226,14 @@ export function parseCardText(rawText: string): IdentifiedCard {
   const collectorMatch = text.match(/#\s*(\d{1,3})\b/);
   const collector_number = collectorMatch ? collectorMatch[1] : null;
 
-  // Year: prefer the © line; otherwise a standalone 20xx near "Mattel"
+  // Year: the "NEW FOR 20xx" badge names the release year outright; else
+  // the © line; else any standalone 20xx.
   let release_year: number | null = null;
+  const newForMatch = text.match(/new\s*[-–—]*\s*for\s*[-–—]*\s*(20\d{2})/i);
   const copyrightMatch = text.match(/[©(][cC©]?[)\s]*((?:19|20)\d{2})/);
-  if (copyrightMatch) {
+  if (newForMatch) {
+    release_year = Number.parseInt(newForMatch[1], 10);
+  } else if (copyrightMatch) {
     release_year = Number.parseInt(copyrightMatch[1], 10);
   } else {
     const yearMatch = text.match(/\b(20[0-4]\d)\b/);

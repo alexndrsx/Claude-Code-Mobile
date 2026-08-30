@@ -3,13 +3,11 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { parseMoney } from "@/lib/currency";
-import { parseCardText } from "@/lib/cardparse";
 import {
   identifyCardPhoto,
   identifyEnabled,
   type IdentifiedCard,
 } from "@/lib/identify";
-import { compressImage } from "@/lib/images";
 import { ocrBundleAvailable } from "@/lib/ocr";
 import { buildDoc, searchDocs, vehicleSearchText } from "@/lib/search";
 import { liveVehicles, ownershipFor } from "@/lib/store/selectors";
@@ -234,7 +232,12 @@ export function CarForm({
         flags: { ...f.flags, ...r.flags },
       };
     });
-    if (r.series_name || r.collector_number || r.mainline_number) {
+    if (
+      r.series_name ||
+      r.collector_number ||
+      r.mainline_number ||
+      r.series_number
+    ) {
       setShowDetails(true);
     }
   }
@@ -244,9 +247,8 @@ export function CarForm({
     if (scanning) return;
     setScanning(true);
     try {
-      const { ocrImage } = await import("@/lib/ocr");
-      const { text } = await ocrImage(await compressImage(file));
-      const result = parseCardText(text);
+      const { scanCardPhoto } = await import("@/lib/cardscan");
+      const result = await scanCardPhoto(file);
       if (!result.model_name && !result.series_name && !result.mainline_number) {
         toast(
           aiEnabled

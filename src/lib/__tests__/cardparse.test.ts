@@ -88,3 +88,30 @@ describe("parseCardText", () => {
     expect(parseCardText("").confidence).toBe("low");
   });
 });
+
+describe("OCR noise cleanup (real-world card reads)", () => {
+  it("cleans '25 NISSAN SILVIA (513) z' to the real name", () => {
+    const r = parseCardText(
+      "HOT WHEELS\nNEW FOR 2020\n25 NISSAN SILVIA (513) z\n7/10\nITS NOT THE SAME",
+    );
+    expect(r.model_name).toBe("NISSAN SILVIA (S13)");
+    expect(r.manufacturer).toBe("Nissan");
+    expect(r.release_year).toBe(2020);
+    expect(r.series_number).toBe("7/10");
+  });
+
+  it("keeps legitimate numbers inside model names", () => {
+    const r = parseCardText("PORSCHE 911 GT3 RS\n5/10");
+    expect(r.model_name).toBe("PORSCHE 911 GT3 RS");
+  });
+
+  it("does not strip apostrophe-year prefixes", () => {
+    const r = parseCardText("'68 DODGE DART\n3/10");
+    expect(r.model_name).toContain("68 DODGE DART");
+  });
+
+  it("reads the NEW FOR badge year over other digits", () => {
+    const r = parseCardText("TOYOTA SUPRA\nNEW-FOR-2021\n111/250");
+    expect(r.release_year).toBe(2021);
+  });
+});
