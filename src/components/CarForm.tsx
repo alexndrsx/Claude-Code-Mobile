@@ -10,6 +10,7 @@ import {
   type IdentifiedCard,
 } from "@/lib/identify";
 import { compressImage } from "@/lib/images";
+import { ocrBundleAvailable } from "@/lib/ocr";
 import { buildDoc, searchDocs, vehicleSearchText } from "@/lib/search";
 import { liveVehicles, ownershipFor } from "@/lib/store/selectors";
 import { useVault } from "@/lib/store/vault";
@@ -181,7 +182,10 @@ export function CarForm({
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const libraryInputRef = useRef<HTMLInputElement>(null);
   // The single-file preview build can't serve the OCR assets or API routes.
-  const scanAvailable = !process.env.NEXT_PUBLIC_PREVIEW_BUILD;
+  // In the app, OCR assets are served from /ocr; the single-file preview
+  // instead embeds the whole engine — see lib/ocr.ts.
+  const scanAvailable =
+    !process.env.NEXT_PUBLIC_PREVIEW_BUILD || ocrBundleAvailable();
 
   useEffect(() => {
     if (!isEdit) void identifyEnabled().then(setAiEnabled);
@@ -259,7 +263,12 @@ export function CarForm({
         );
       }
     } catch {
-      toast("Card scanning couldn't start on this device", "error");
+      toast(
+        process.env.NEXT_PUBLIC_PREVIEW_BUILD
+          ? "This sandbox blocked the reader — scanning works in the installed app"
+          : "Card scanning couldn't start on this device",
+        "error",
+      );
     } finally {
       setScanning(false);
     }
