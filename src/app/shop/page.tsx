@@ -2,13 +2,27 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { BarcodeScanner } from "@/components/BarcodeScanner";
 import { CarImage } from "@/components/CarImage";
 import { SearchBar } from "@/components/SearchBar";
-import { BarcodeIcon, PlusIcon, XIcon, ZapIcon } from "@/components/ui/Icons";
+import {
+  BarcodeIcon,
+  CarIcon,
+  PlusIcon,
+  XIcon,
+  ZapIcon,
+} from "@/components/ui/Icons";
 import { useCollectionSearch } from "@/hooks/useCollectionSearch";
+import {
+  catalogThumb,
+  groupCatalogMatches,
+  searchCatalog,
+  type CatalogGroup,
+} from "@/lib/catalog";
+import { normalizeText } from "@/lib/normalize";
 import { isBarcodeScanningSupported } from "@/lib/scanner";
+import { useVault } from "@/lib/store/vault";
 import type { VehicleWithOwnership } from "@/lib/types";
 
 /**
@@ -77,13 +91,91 @@ function ShopResult({ car }: { car: VehicleWithOwnership }) {
   );
 }
 
+function CatalogSuggestion({ group }: { group: CatalogGroup }) {
+  const detail = group.release
+    ? [
+        group.release.year,
+        group.release.series &&
+          `${group.release.series}${group.release.series_number ? ` ${group.release.series_number}` : ""}`,
+        group.release.colour,
+      ]
+        .filter(Boolean)
+        .join(" · ") ||
+      [group.release.make, group.release.category].filter(Boolean).join(" · ")
+    : [`${group.count} releases`, group.sample.make ?? group.sample.category]
+        .filter(Boolean)
+        .join(" · ");
+  return (
+    <Link
+      href={`/add?name=${encodeURIComponent(group.name)}`}
+      className="flex items-center gap-3 rounded-2xl border-2 border-border-base bg-surface p-3 active:scale-[0.99]"
+    >
+      {group.sample.image_url ? (
+        // eslint-disable-next-line @next/next/no-img-element -- external catalog thumbnail
+        <img
+          src={catalogThumb(group.sample.image_url)}
+          alt=""
+          loading="lazy"
+          className="h-12 w-12 shrink-0 rounded-lg bg-surface-2 object-contain"
+          onError={(e) => {
+            (e.target as HTMLImageElement).style.visibility = "hidden";
+          }}
+        />
+      ) : (
+        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-surface-2 text-faint">
+          <CarIcon size={22} />
+        </span>
+      )}
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-sm font-bold">{group.name}</p>
+        <p className="truncate text-xs text-muted">{detail}</p>
+      </div>
+      <span className="shrink-0 text-right">
+        <span className="display-title block text-base leading-none text-muted">
+          Not owned
+        </span>
+        <span className="mt-0.5 block text-[11px] font-medium text-accent">
+          Tap to add
+        </span>
+      </span>
+    </Link>
+  );
+}
+
 export default function ShopModePage() {
   const router = useRouter();
+  const { data } = useVault();
   const [query, setQuery] = useState("");
   const [scanning, setScanning] = useState(false);
   const { vehicles } = useCollectionSearch(query, 10);
   const hasQuery = query.trim().length > 0;
   const scannerAvailable = isBarcodeScanningSupported();
+
+  // Catalog lookup for the same query: shows what the car in your hand is,
+  // and confirms "not owned" against the full release database — not just
+  // what happens to be in the collection.
+  const [catalog, setCatalog] = useState<CatalogGroup[]>([]);
+  useEffect(() => {
+    const name = query.trim();
+    const timer = setTimeout(() => {
+      if (name.length < 3) {
+        setCatalog([]);
+      } else {
+        void searchCatalog(name).then((matches) =>
+          setCatalog(groupCatalogMatches(matches)),
+        );
+      }
+    }, 200);
+    return () => clearTimeout(timer);
+  }, [query]);
+
+  // Skip catalog rows for castings already surfaced by the collection search.
+  const ownedNames = new Set(
+    data.vehicles.map((v) => normalizeText(v.model_name)),
+  );
+  const catalogRows = catalog
+    .filter((g) => !ownedNames.has(normalizeText(g.name)))
+    .slice(0, 6);
 
   return (
     <div
@@ -148,6 +240,20 @@ export default function ShopModePage() {
                 <p className="mt-1 text-xs text-faint">
                   No matches for &ldquo;{query.trim()}&rdquo;
                 </p>
+              </div>
+            )}
+            {catalogRows.length > 0 && (
+              <div>
+                <p className="mb-2 px-1 text-[11px] font-semibold uppercase tracking-wider text-faint">
+                  From the Hot Wheels database
+                </p>
+                <ul className="space-y-2">
+                  {catalogRows.map((g) => (
+                    <li key={g.name}>
+                      <CatalogSuggestion group={g} />
+                    </li>
+                  ))}
+                </ul>
               </div>
             )}
             <Link

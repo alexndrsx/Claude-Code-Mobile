@@ -393,6 +393,14 @@ export default function SettingsPage() {
                 Clear downloaded catalog and start over
               </button>
             )}
+            {process.env.NEXT_PUBLIC_PREVIEW_BUILD && (
+              <p className="mt-2 rounded-lg bg-warning-soft px-3 py-2 text-xs leading-relaxed text-warning">
+                This embedded preview runs in a sandbox that blocks outside
+                connections, so the wiki download and its photos can&apos;t
+                load here. Deploy the app (see the README) to get the full
+                database with pictures.
+              </p>
+            )}
             <p className="mt-2 text-xs leading-relaxed text-faint">
               Crawls every casting page on the wiki (thousands — the first run
               takes a few minutes) in batches; progress is saved, so you can

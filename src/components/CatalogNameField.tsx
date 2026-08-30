@@ -125,7 +125,7 @@ export function CatalogNameField({
                     src={catalogThumb(g.sample.image_url)}
                     alt=""
                     loading="lazy"
-                    className="h-10 w-10 shrink-0 rounded-lg bg-surface-3 object-cover"
+                    className="h-10 w-10 shrink-0 rounded-lg bg-surface-3 object-contain"
                     onError={(e) => {
                       (e.target as HTMLImageElement).style.visibility =
                         "hidden";

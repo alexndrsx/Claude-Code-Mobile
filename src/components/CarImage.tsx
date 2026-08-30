@@ -26,6 +26,9 @@ export function CarImage({
 }) {
   // Object URLs resolved from IndexedDB blobs, keyed by blob key.
   const [resolvedUrls, setResolvedUrls] = useState<Record<string, string>>({});
+  // A remote image that failed to load (offline, or blocked in the embedded
+  // preview) falls back to the placeholder rather than a broken-image glyph.
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
 
   const blobKey = image?.local_blob_key ?? null;
   useEffect(() => {
@@ -47,7 +50,7 @@ export function CarImage({
     : null;
   const src = blobUrl ?? image?.image_url ?? null;
 
-  if (!src) {
+  if (!src || src === failedSrc) {
     return (
       <div
         className={`flex items-center justify-center bg-surface-2 text-faint ${className}`}
@@ -74,6 +77,7 @@ export function CarImage({
       loading="lazy"
       decoding="async"
       sizes={sizesHint}
+      onError={() => setFailedSrc(src)}
       className={
         isCatalogRef
           ? `bg-surface-2 object-contain p-2 ${className}`
