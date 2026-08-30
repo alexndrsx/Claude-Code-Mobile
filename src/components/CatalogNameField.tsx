@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import {
   catalogThumb,
   groupCatalogMatches,
@@ -41,6 +41,7 @@ export function CatalogNameField({
   const [groups, setGroups] = useState<CatalogGroup[]>([]);
   const [focused, setFocused] = useState(false);
   const [appliedName, setAppliedName] = useState<string | null>(null);
+  const listId = useId();
 
   useEffect(() => {
     const name = value.trim();
@@ -87,7 +88,7 @@ export function CatalogNameField({
           role="combobox"
           aria-expanded={open}
           aria-autocomplete="list"
-           
+          aria-controls={listId}
           autoFocus={autoFocus}
           onChange={(e) => {
             onChange(e.target.value);
@@ -101,6 +102,7 @@ export function CatalogNameField({
       </label>
       {open && (
         <ul
+          id={listId}
           role="listbox"
           aria-label="Catalog suggestions"
           className="absolute inset-x-0 top-full z-30 mt-1 max-h-72 overflow-y-auto rounded-xl border border-border-strong bg-surface-2 shadow-xl shadow-black/40"

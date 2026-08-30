@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { type CatalogRelease } from "@/lib/catalog";
+import { catalogThumb, type CatalogRelease } from "@/lib/catalog";
 import { parseMoney } from "@/lib/currency";
 import { useVault } from "@/lib/store/vault";
 import { CatalogNameField } from "./CatalogNameField";
@@ -58,7 +58,7 @@ export function QuickAdd() {
       is_mainline: fromCatalog ? !fromCatalog.premium : false,
     });
     if (fromCatalog?.image_url) {
-      store.addImageFromUrl(vehicle.id, fromCatalog.image_url);
+      store.addImageFromUrl(vehicle.id, catalogThumb(fromCatalog.image_url, 1000));
     }
     const qty = Math.max(1, Number.parseInt(quantity, 10) || 1);
     for (let i = 0; i < qty; i++) {

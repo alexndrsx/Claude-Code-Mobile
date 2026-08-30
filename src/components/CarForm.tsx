@@ -2,7 +2,11 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { releaseToIdentified, type CatalogRelease } from "@/lib/catalog";
+import {
+  catalogThumb,
+  releaseToIdentified,
+  type CatalogRelease,
+} from "@/lib/catalog";
 import { parseMoney } from "@/lib/currency";
 import {
   identifyCardPhoto,
@@ -23,7 +27,6 @@ import { CatalogNameField } from "./CatalogNameField";
 import { OwnershipPill } from "./OwnershipPill";
 import {
   CameraIcon,
-  CarIcon,
   ChevronDownIcon,
   SearchIcon,
   SparkleIcon,
@@ -383,7 +386,7 @@ export function CarForm({
       }
       if (photo) await store.addImage(vehicleId, photo);
       else if (!isEdit && catalogImageUrl) {
-        store.addImageFromUrl(vehicleId, catalogImageUrl);
+        store.addImageFromUrl(vehicleId, catalogThumb(catalogImageUrl, 1000));
       }
       if (onDone) onDone(vehicleId);
       else router.replace(`/car/${vehicleId}`);

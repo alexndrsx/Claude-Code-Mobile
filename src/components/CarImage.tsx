@@ -59,6 +59,13 @@ export function CarImage({
     );
   }
 
+  // Catalog reference photos come from the wiki and are shot against varied
+  // backgrounds at varied crops. Letterboxing them (contain + padding on a
+  // neutral surface) instead of cover-cropping keeps every card in the grid
+  // reading the same, whatever shape the source photo is.
+  const isCatalogRef =
+    !blobUrl && (src.includes("fandom.com") || src.includes("nocookie.net"));
+
   return (
     // eslint-disable-next-line @next/next/no-img-element -- sources are blob/object URLs and user uploads; next/image can't optimise them
     <img
@@ -67,7 +74,11 @@ export function CarImage({
       loading="lazy"
       decoding="async"
       sizes={sizesHint}
-      className={`object-cover ${className}`}
+      className={
+        isCatalogRef
+          ? `bg-surface-2 object-contain p-2 ${className}`
+          : `object-cover ${className}`
+      }
     />
   );
 }

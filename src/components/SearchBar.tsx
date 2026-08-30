@@ -1,6 +1,6 @@
 "use client";
 
-import { forwardRef } from "react";
+import { forwardRef, useRef } from "react";
 import { SearchIcon, XIcon } from "./ui/Icons";
 
 export const SearchBar = forwardRef<
@@ -13,13 +13,20 @@ export const SearchBar = forwardRef<
     large?: boolean;
   }
 >(function SearchBar({ value, onChange, placeholder, autoFocus, large }, ref) {
+  const innerRef = useRef<HTMLInputElement | null>(null);
+  const setRefs = (el: HTMLInputElement | null) => {
+    innerRef.current = el;
+    if (typeof ref === "function") ref(el);
+    else if (ref) ref.current = el;
+  };
+
   return (
     <div className="relative">
       <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-faint">
         <SearchIcon size={large ? 22 : 18} />
       </span>
       <input
-        ref={ref}
+        ref={setRefs}
         type="search"
         inputMode="search"
         enterKeyHint="search"
@@ -27,10 +34,20 @@ export const SearchBar = forwardRef<
         autoCorrect="off"
         autoCapitalize="off"
         spellCheck={false}
-         
         autoFocus={autoFocus}
         value={value}
         onChange={(e) => onChange(e.target.value)}
+        onPointerUp={(e) => {
+          // iOS quirk: an autofocused input inside an embedded frame can be
+          // left "focused" without the keyboard ever opening — and tapping
+          // the already-focused field does nothing. Cycle focus on touch so
+          // the keyboard reliably appears.
+          const el = innerRef.current;
+          if (e.pointerType === "touch" && el && document.activeElement === el) {
+            el.blur();
+            setTimeout(() => el.focus(), 0);
+          }
+        }}
         placeholder={placeholder ?? "Search your collection…"}
         aria-label={placeholder ?? "Search your collection"}
         className={`w-full rounded-2xl border border-border-base bg-surface-2 pr-11 text-foreground placeholder:text-faint focus:border-accent focus:outline-none ${
